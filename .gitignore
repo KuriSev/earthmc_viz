@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/release.keystore
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 生成物
+out/
+
+# 系统
+.DS_Store
+Thumbs.db
