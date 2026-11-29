@@ -154,7 +154,7 @@ GitHub Actions（`.github/workflows/android.yml`）：
 |---|---|
 | push / PR | 先跑 `node test/scanner.test.js`，失败则不构建 |
 | push 到 `main` | 构建 debug APK，上传为 Actions artifact（保留在 run 页面） |
-| 打 tag `v*` | 构建 release APK（有签名 secrets 则签名），自动创建 Release 并附上 APK |
+| 打 tag `v*` | 有签名 secrets → release APK；没有 → 构建 **debug APK**（可直接安装），自动创建 Release 并附上 APK |
 
 版本号：tag 构建用 tag（`v1.2.3` → `versionName=1.2.3`），普通构建用 `0.0.<run_number>`；`versionCode` 一律用 run_number。
 
@@ -167,7 +167,7 @@ GitHub Actions（`.github/workflows/android.yml`）：
 | `KEY_ALIAS` | key 别名 |
 | `KEY_PASSWORD` | key 密码 |
 
-未配置时 tag 构建仍会产出**未签名** APK，只能用于测试。
+未配置签名时，tag 构建会自动改出 debug APK（调试证书签名，可直接安装），避免 Release 里挂一个装不上的未签名包。Android 要求 APK 必须签名，未签名的 release 包无法安装。
 
 本地构建（需要 JDK 17 + Android SDK）：
 

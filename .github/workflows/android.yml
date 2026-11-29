@@ -82,11 +82,15 @@ jobs:
       - name: 构建
         working-directory: android
         run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+          if [[ "${GITHUB_REF}" == refs/tags/v* && -n "${KEYSTORE_PATH:-}" ]]; then
+            VARIANT=release
             gradle --no-daemon assembleRelease
           else
+            VARIANT=debug
             gradle --no-daemon assembleDebug
           fi
+          echo "APK_VARIANT=$VARIANT" >> "$GITHUB_ENV"
+          echo "构建类型：$VARIANT" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 上传 APK
         uses: actions/upload-artifact@v4
@@ -99,5 +103,5 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: android/app/build/outputs/apk/release/*.apk
+          files: android/app/build/outputs/apk/**/*.apk
           generate_release_notes: true
