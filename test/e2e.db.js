@@ -86,7 +86,7 @@ async function main() {
       emcdb: typeof EMCDB,
       emc: typeof EMC,
       foot: (document.querySelector('#foot')||{}).textContent || '',
-      rows: document.querySelectorAll('#t tbody tr').length
+      rows: document.querySelectorAll('#list .town').length
     })`);
     console.log('启动状态:', boot);
 
@@ -144,7 +144,16 @@ async function main() {
         coordinates: { spawn: { world: 'earth', x: 1, y: 64, z: 2 } }
       }, extra || {});
       const towns = [
-        mk('Good', 'u1', { residents: [{ name: 'M_Good' }, { name: 'O_Good' }] }),
+        mk('Good', 'u1', {
+          residents: [{ name: 'M_Good' }, { name: 'O_Good' }],
+          status: { isOpen: true, isRuined: false, isPublic: true, isForSale: true },
+          stats: { balance: 500, numTownBlocks: 120 }
+        }),
+        mk('Rich', 'u7', {
+          residents: [{ name: 'M_Rich' }, { name: 'O_Rich' }],
+          status: { isOpen: true, isRuined: false, isPublic: true },
+          stats: { balance: 50, numTownBlocks: 60 }
+        }),
         mk('Ruined', 'u2', { status: { isOpen: true, isRuined: true } }),
         mk('Far', 'u6', { residents: [{ name: 'M_Far' }, { name: 'O_Far' }] })
       ];
@@ -152,6 +161,8 @@ async function main() {
       const players = {
         m_good: { name: 'M_Good', timestamps: { lastOnline: now - INACTIVE + 2 * DAY }, status: {} },
         o_good: { name: 'O_Good', timestamps: { lastOnline: now - DAY }, status: {} },
+        m_rich: { name: 'M_Rich', timestamps: { lastOnline: now - INACTIVE + 3 * DAY }, status: {} },
+        o_rich: { name: 'O_Rich', timestamps: { lastOnline: now - DAY }, status: {} },
         m_far: { name: 'M_Far', timestamps: { lastOnline: now - INACTIVE + 20 * DAY }, status: {} },
         o_far: { name: 'O_Far', timestamps: { lastOnline: now - DAY }, status: {} }
       };
@@ -173,16 +184,51 @@ async function main() {
         if (document.querySelector('#prog').hidden &&
             document.querySelector('#sub').textContent.indexOf('扫描于') >= 0) break;
       }
-      document.querySelector('#t tbody tr[data-id]').click();
+      const initialRows = document.querySelectorAll('#list .town[data-id]').length;
+      document.querySelector('#list .town[data-id]').click();
       const modalOpen = !document.querySelector('#ov').hidden;
+      document.querySelector('#close').click();
+
+      const q = document.querySelector('#q');
+      q.value = 'Good';
+      q.dispatchEvent(new Event('input', { bubbles: true }));
+      const searchRows = document.querySelectorAll('#list .town[data-id]').length;
+      q.value = '';
+      q.dispatchEvent(new Event('input', { bubbles: true }));
+
+      document.querySelector('[data-tag="sale"]').click();
+      const saleRows = document.querySelectorAll('#list .town[data-id]').length;
+      const badge = (document.querySelector('#list .town .badges') || {}).textContent || '';
+      const filterBadge = document.querySelector('#fcount').textContent;
+      const filterBadgeHidden = document.querySelector('#fcount').hidden;
+      document.querySelector('#clearall').click();
+      const afterClear = document.querySelectorAll('#list .town[data-id]').length;
+
       return JSON.stringify({
         sub: document.querySelector('#sub').textContent,
         foot: document.querySelector('#foot').textContent,
-        rows: document.querySelectorAll('#t tbody tr[data-id]').length,
+        rows: initialRows,
+        searchRows: searchRows,
+        saleRows: saleRows,
+        badge: badge,
+        filterBadge: filterBadge,
+        filterBadgeHidden: filterBadgeHidden,
+        afterClear: afterClear,
         modalOpen: modalOpen
       });
     })()`);
     console.log('UI 扫描:', uiScan);
+    const ui = JSON.parse(uiScan);
+    if (ui.rows !== 2) throw new Error('候选应有 2 个，实际 ' + ui.rows);
+    if (ui.searchRows !== 1) throw new Error('搜索 Good 应剩 1 个，实际 ' + ui.searchRows);
+    if (ui.saleRows !== 1) throw new Error('「出售」标签应剩 1 个，实际 ' + ui.saleRows);
+    if (ui.badge.indexOf('出售') < 0) throw new Error('出售卡缺少徽章：' + ui.badge);
+    if (ui.filterBadge !== '1' || ui.filterBadgeHidden) {
+      throw new Error('移动端筛选角标应为 1，实际 ' + ui.filterBadge + ' hidden=' + ui.filterBadgeHidden);
+    }
+    if (ui.afterClear !== 2) throw new Error('清除后应恢复 2 个，实际 ' + ui.afterClear);
+    if (!ui.modalOpen) throw new Error('点击卡片应打开详情');
+    console.log('筛选/搜索断言通过');
   } finally {
     if (ws) try { ws.close(); } catch (e) {}
     proc.kill();

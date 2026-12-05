@@ -220,7 +220,11 @@
         other_active: Object.keys(lastOnline).filter(function (k) {
           return k !== lower(mayorName);
         }).length,
+        bank_balance: (t.stats || {}).balance,
+        councillors: ((t.ranks || {}).Councillor || [])
+          .map(function (x) { return x && x.name; }).filter(Boolean),
         mayor_last_online: fmtCN(mlo),
+        mayor_last_online_at: mlo,
         mayor_expire_cn: fmtCN(expiry),
         transfer_at: transfer,
         transfer_cn: fmtCN(transfer),
@@ -244,6 +248,7 @@
         ranks: ranks,
         residents: resList,
         mayor_last_online_cn: fmtCN(mlo),
+        mayor_last_online_at: mlo,
         mayor_expire_cn: fmtCN(expiry),
         transfer_cn: fmtCN(transfer),
         days_left: daysLeft

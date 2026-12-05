@@ -24,6 +24,7 @@ jobs:
         with:
           node-version: '20'
       - run: node test/scanner.test.js
+      - run: node test/tags.test.js
 
   build:
     name: 构建 APK

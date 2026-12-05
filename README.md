@@ -44,26 +44,37 @@ python3 scan_grab.py --dry-run
 
 | 文件 | 内容 |
 |---|---|
-| `out/grab_candidates.json` | `rows`（表格数据）+ `details`（每个城镇的完整详情，按 uuid 索引） |
-| `out/index.html` | 可双击打开的可视化页面：表格支持点表头排序，**点击任意一行弹出城镇详情浮窗** |
+| `out/grab_candidates.json` | `rows`（卡片数据）+ `details`（每个城镇的完整详情，按 uuid 索引） |
+| `out/index.html` | 可双击打开的可视化页面：左侧筛选栏（搜索 / 时间 / 标签），一镇一卡按剩余时间排序，**点击卡片弹出城镇详情** |
 
 浮窗内容：标签（开放/公开/首都/超额圈地/出售中/友伤）、建立时间、地块占用、银行余额、
 活跃居民数、受托/通缉、继任时间线（市长最后在线 → 失活 → 预计继任）、
-居民列表（含最后在线与在线状态）、其他职位、城镇公告板、地图/Wiki/Discord 链接。
+职位表（市长 / 议员 / 其他职位）、居民列表（含最后在线与在线状态）、城镇公告板、地图/Wiki/Discord 链接。
 
 ## 前端版（浏览器 / 手机，推荐）
 
-`app/index.html` + `app/scanner.js` 是一个纯前端应用：**没有服务器，Key 由用户自己填，所有请求从本机直发**。
+`app/index.html` + `app/scanner.js` + `app/tags.js` 是一个纯前端应用：**没有服务器，Key 由用户自己填，所有请求从本机直发**。
 
 ```
 直接用浏览器打开 app/index.html
-  → 填 API Key → 开始扫描 → 表格 + 点击看详情
+  → 填 API Key → 开始扫描 → 卡片列表 + 点卡片看详情
 ```
 
 - 采集逻辑（`scanner.js`）与 Python 版同一套规则：100 个/批、2.4 次/秒限速、429 等待 60 秒重试、401 抖动重试
 - Key 只写入本机 `localStorage`（勾选「记住」才保存），代码里没有任何 Key
 - 上次扫描结果缓存在本机，断网也能看，点「重新扫描」更新
-- 支持点表头排序、点击行看详情浮窗
+- 界面是卡片列表 + 左侧筛选栏：搜索框匹配**城镇 / 国家 / 市长**；时间按「1 天内 / 3 天内 / 更远」单选；标签多选、之间取交集；手机端筛选栏收进抽屉，点「筛选」呼出
+- 标签共 5 个，判定与搜索逻辑在 `app/tags.js`（静态页生成时内联同一份）：
+
+  | 标签 | 判定 | 默认 | 卡面徽章 |
+  |---|---|---|---|
+  | 开放 | `status.isOpen` | 选中 | 无 |
+  | 公开 | `status.isPublic === true` | 否 | 无 |
+  | 出售 | `status.isForSale === true` | 否 | 出售（金色） |
+  | 首都 | `status.isCapital === true` | 否 | 首都（中性） |
+  | 超额 | `status.isOverClaimed === true` | 否 | 超额（金色） |
+
+  「开放」是候选的既定前提，默认选中只作校验；「公开」不选中时才会看到那 4 个非公开镇。
 - 已实测 CORS：`api.earthmc.net` 返回 `access-control-allow-origin: *`，预检允许 `Authorization`，`file://` 页面可直接带 Bearer 请求
 
 ### 本地数据库（IndexedDB）
