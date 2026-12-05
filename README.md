@@ -4,6 +4,8 @@ EarthMC 数据可视化工具（独立于 AstrBot，不含聊天机器人功能�
 
 当前实现：**可抢城镇扫描** —— 扫全服 5896 个城镇，找出「现在/近期可以接手」的城镇。
 
+版本变更见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## 规则
 
 官方继任规则（<https://earthmc.net/docs/town>）：

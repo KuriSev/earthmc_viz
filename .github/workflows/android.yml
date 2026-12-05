@@ -100,9 +100,19 @@ jobs:
           path: android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
 
+      - name: 生成 Release 说明
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          python3 scripts/changelog.py "$TAG" > release-notes.md
+          printf '\n---\n完整更新日志：[CHANGELOG.md](https://github.com/%s/blob/%s/CHANGELOG.md)\n' \
+            "$GITHUB_REPOSITORY" "$TAG" >> release-notes.md
+          echo "--- release-notes.md ---"
+          cat release-notes.md
+
       - name: 发布 Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: android/app/build/outputs/apk/**/*.apk
-          generate_release_notes: true
+          body_path: release-notes.md
