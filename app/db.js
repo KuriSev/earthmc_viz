@@ -17,7 +17,7 @@
   'use strict';
 
   var DB_NAME = 'emc_viz';
-  var DB_VERSION = 1;          // 每次结构变更 +1，并在 migrate() 里写迁移
+  var DB_VERSION = 2;          // 每次结构变更 +1，并在 migrate() 里写迁移
   var MAX_SCANS = 20;          // 只保留最近 N 次扫描，避免无限膨胀
 
   function migrate(db, oldVersion) {
@@ -33,8 +33,14 @@
         db.createObjectStore('towns', { keyPath: 'uuid' });
       }
     }
-    // v2 及以后：
-    // if (oldVersion < 2) { ... 新增 store / 补充字段 ... }
+    // v2：断点续扫的临时进度（不参与备份；完成/过期后清除）
+    if (oldVersion < 2) {
+      if (!db.objectStoreNames.contains('checkpoints')) {
+        db.createObjectStore('checkpoints', { keyPath: 'k' });
+      }
+    }
+    // v3 及以后：
+    // if (oldVersion < 3) { ... 新增 store / 补充字段 ... }
   }
 
   function open() {
@@ -107,6 +113,10 @@
       candidates: result.candidates,
       near: result.near,
       saved_at: Date.now(),
+      started_at: result.started_at || id,
+      resumed_at: result.resumed_at || null,
+      completed_at: result.completed_at || null,
+      checkpoint_id: result.checkpoint_id || null,
       rows: result.rows || [],
       details: result.details || {}
     };
@@ -230,11 +240,84 @@
     return counts;
   }
 
+  // ── 断点续扫（checkpoints）──────────────
+  var CK_META_KEY = 'current';
+
+  /** 保存扫描的元信息（now / days / ids / scanId 等） */
+  function saveCheckpointMeta(db, meta) {
+    return run(db, ['checkpoints'], 'readwrite', function (tx) {
+      tx.objectStore('checkpoints').put(Object.assign({}, meta, { k: CK_META_KEY }));
+      return null;
+    });
+  }
+
+  /** 保存某一批抓取结果；按 scanId + stage + index 存，避免每次重写整个大数组 */
+  function saveCheckpointBatch(db, scanId, stage, index, data) {
+    return run(db, ['checkpoints'], 'readwrite', function (tx) {
+      tx.objectStore('checkpoints').put({
+        k: scanId + ':' + stage + ':' + index,
+        scanId: scanId,
+        stage: stage,
+        index: index,
+        data: data,
+        saved_at: Date.now()
+      });
+      return null;
+    });
+  }
+
+  /** 读取当前断点；batches 形如 {towns:{0:[...]}, mayors:{...}, residents:{...}} */
+  async function loadCheckpoint(db) {
+    var meta = await run(db, ['checkpoints'], 'readonly', function (tx) {
+      return reqPromise(tx.objectStore('checkpoints').get(CK_META_KEY));
+    });
+    if (!meta || !meta.scanId) return null;
+    var all = await run(db, ['checkpoints'], 'readonly', function (tx) {
+      return reqPromise(tx.objectStore('checkpoints').getAll());
+    });
+    var batches = {}, updatedAt = meta.updated_at || 0, count = 0;
+    (all || []).forEach(function (r) {
+      if (!r || r.k === CK_META_KEY || r.scanId !== meta.scanId) return;
+      if (!r.stage || r.index == null || !Array.isArray(r.data)) return;
+      (batches[r.stage] = batches[r.stage] || {})[r.index] = r.data;
+      if (r.saved_at && r.saved_at > updatedAt) updatedAt = r.saved_at;
+      count++;
+    });
+    var out = Object.assign({}, meta);
+    delete out.k;
+    out.batches = batches;
+    out.batch_count = count;
+    out.updated_at = updatedAt;
+    return out;
+  }
+
+  /** 清除断点；不传 scanId 时清掉所有 checkpoints */
+  async function clearCheckpoint(db, scanId) {
+    var all = await run(db, ['checkpoints'], 'readonly', function (tx) {
+      return reqPromise(tx.objectStore('checkpoints').getAll());
+    });
+    var keys = [];
+    (all || []).forEach(function (r) {
+      if (!r) return;
+      if (r.k === CK_META_KEY) {
+        if (!scanId || r.scanId === scanId) keys.push(r.k);
+      } else if (!scanId || r.scanId === scanId) {
+        keys.push(r.k);
+      }
+    });
+    if (!keys.length) return;
+    await run(db, ['checkpoints'], 'readwrite', function (tx) {
+      keys.forEach(function (k) { tx.objectStore('checkpoints').delete(k); });
+      return null;
+    });
+  }
+
   async function clearAll(db) {
-    await run(db, ['scans', 'towns', 'meta'], 'readwrite', function (tx) {
+    await run(db, ['scans', 'towns', 'meta', 'checkpoints'], 'readwrite', function (tx) {
       tx.objectStore('scans').clear();
       tx.objectStore('towns').clear();
       tx.objectStore('meta').clear();
+      tx.objectStore('checkpoints').clear();
       return null;
     });
   }
@@ -250,7 +333,11 @@
     getTown: getTown,
     exportAll: exportAll,
     importAll: importAll,
-    clearAll: clearAll
+    clearAll: clearAll,
+    saveCheckpointMeta: saveCheckpointMeta,
+    saveCheckpointBatch: saveCheckpointBatch,
+    loadCheckpoint: loadCheckpoint,
+    clearCheckpoint: clearCheckpoint
   };
 
   root.EMCDB = EMCDB;

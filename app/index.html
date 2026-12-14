@@ -99,6 +99,12 @@
  .alert{margin:0 0 14px;padding:10px 12px;border:1px solid var(--ember);border-radius:10px;
    background:rgba(255,106,77,.08);color:var(--fg);font-size:12.5px;white-space:pre-wrap}
 
+ /* ── 断点续扫 ── */
+ .resume{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+   padding:12px 14px;margin-bottom:14px}
+ .resume p{margin:0 0 10px;font-size:12.5px;color:var(--dim);line-height:1.55}
+ .resume-actions{display:flex;gap:8px;flex-wrap:wrap}
+
  /* ── 进度 ── */
  .prog{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
    padding:13px 14px;margin-bottom:14px}
@@ -386,6 +392,14 @@
 
   <div class="alert" id="err" hidden></div>
 
+  <section class="resume" id="resume" hidden>
+    <p id="resumetext"></p>
+    <div class="resume-actions">
+      <button class="btn primary" id="resumeGo">继续上次扫描</button>
+      <button class="btn ghost" id="resumeDrop">放弃</button>
+    </div>
+  </section>
+
   <section class="prog" id="prog" hidden>
     <div class="prog-top">
       <span id="ptext">准备中…</span>
@@ -464,7 +478,7 @@
   };
 
   var state = {
-    rows: [], details: {}, controller: null,
+    rows: [], details: {}, controller: null, starting: false, runSeq: 0,
     filter: 'all', sort: 'transfer_at',
     tags: EMC_TAGS.DEFAULT_IDS.slice(), q: ''
   };
@@ -531,6 +545,22 @@
     async count() {
       if (this.mode !== 'idb') return 1;
       try { return (await EMCDB.listScans(this.db)).length; } catch (e) { return 0; }
+    },
+    async loadCheckpoint() {
+      if (this.mode !== 'idb') return null;
+      try { return await EMCDB.loadCheckpoint(this.db); } catch (e) { return null; }
+    },
+    async saveCheckpointMeta(meta) {
+      if (this.mode !== 'idb') return;
+      try { await EMCDB.saveCheckpointMeta(this.db, meta); } catch (e) {}
+    },
+    async saveCheckpointBatch(scanId, stage, index, data) {
+      if (this.mode !== 'idb') return;
+      try { await EMCDB.saveCheckpointBatch(this.db, scanId, stage, index, data); } catch (e) {}
+    },
+    async clearCheckpoint(scanId) {
+      if (this.mode !== 'idb') return;
+      try { await EMCDB.clearCheckpoint(this.db, scanId); } catch (e) {}
     }
   };
 
@@ -741,10 +771,12 @@
     $('#layout').classList.toggle('no-side', !has);
     $('#rescan').hidden = false;
     var when = fmtCN(res.now);
+    var resumed = res.resumed_at && res.completed_at
+      ? ' · 中断续扫，完成于 ' + fmtCN(res.completed_at) : '';
     $('#sub').textContent =
       '全服 ' + fmtNum(res.total_towns) + ' 个城镇 · 候选 ' + fmtNum(res.candidates) +
       ' · 命中 ' + state.rows.length + ' · 窗口 ' + res.days + ' 天 · ' +
-      (fromCache ? '上次扫描 ' : '扫描于 ') + when + '（UTC+8）';
+      (fromCache ? '上次扫描 ' : '扫描于 ') + when + '（UTC+8）' + resumed;
 
     if (has) {
       paint();
@@ -950,21 +982,110 @@
     return '处理中…';
   }
 
+  // 进度条表示整轮扫描的总进度（按阶段加权），而不是每个阶段各自从 0 开始；
+  // 阶段切换时不会再把进度条打回 0，看起来像又跑了一轮。
+  var STAGE_ORDER = ['index', 'towns', 'mayors', 'residents'];
+  var STAGE_WEIGHT = { index: 0.02, towns: 0.53, mayors: 0.35, residents: 0.10 };
+
   function setProgress(p) {
     $('#ptext').textContent = stageText(p);
-    var pct = p.total ? Math.round(p.done / p.total * 100) : 0;
-    $('#pfill').style.width = pct + '%';
+    var at = STAGE_ORDER.indexOf(p.stage);
+    if (at < 0) return;
+    var base = 0;
+    for (var i = 0; i < at; i++) base += STAGE_WEIGHT[STAGE_ORDER[i]];
+    var frac = p.total ? Math.max(0, Math.min(1, p.done / p.total)) : 0;
+    var pct = (base + STAGE_WEIGHT[p.stage] * frac) * 100;
+    $('#pfill').style.width = pct.toFixed(1) + '%';
   }
 
-  async function startScan() {
+  function resetProgressBar() {
+    var el = $('#pfill');
+    el.style.transition = 'none';
+    el.style.width = '0%';
+    void el.offsetWidth;
+    el.style.transition = '';
+  }
+
+  function checkpointAdapter() {
+    if (Store.mode !== 'idb') return null;
+    return {
+      saveMeta: function (meta) { return Store.saveCheckpointMeta(meta); },
+      saveBatch: function (scanId, stage, index, data) {
+        return Store.saveCheckpointBatch(scanId, stage, index, data);
+      }
+    };
+  }
+
+  /** 检查是否有可续扫的断点，并显示/隐藏提示条 */
+  async function refreshResume() {
+    var el = $('#resume');
+    if (!el) return;
+    if (Store.mode !== 'idb') { el.hidden = true; return; }
+
+    var cp = null;
+    try { cp = await Store.loadCheckpoint(); } catch (e) { cp = null; }
+    if (!cp) { el.hidden = true; return; }
+
+    // 扫描已经成功保存、只是没来得及清断点
+    var last = null;
+    try { last = await Store.latest(); } catch (e) { last = null; }
+    if (last && Number(last.now) === Number(cp.now)) {
+      await Store.clearCheckpoint(cp.scanId);
+      el.hidden = true;
+      return;
+    }
+
+    var days = Number($('#days').value) || 7;
+    if (!EMC.isResumable(cp, days, Date.now())) {
+      await Store.clearCheckpoint(cp.scanId);
+      el.hidden = true;
+      return;
+    }
+
+    var progress = cp.batch_count ? '已保存 ' + cp.batch_count + ' 批抓取结果' : '已保存城镇索引';
+    var updated = cp.updated_at ? '，最后进度 ' + fmtCN(cp.updated_at) : '';
+    $('#resumetext').textContent =
+      '上次扫描未完成：数据基准时间 ' + fmtCN(cp.now) + '（UTC+8）' + updated + '，' +
+      progress + '。续扫会沿用同一个数据基准时间；超过 ' +
+      Math.round(EMC.CHECKPOINT_TTL_MS / 60000) + ' 分钟、跨过每日结算点或切换窗口后必须重新扫描。';
+    el.hidden = false;
+  }
+
+  async function startScan(resume) {
     var key = ($('#key').value || '').trim();
     if (!key) { setErr('请先填写 API Key。游戏内输入 /api key create 生成。'); $('#key').focus(); return; }
-    var days = Number($('#days').value) || 7;
-    setErr('');
+    if (state.controller || state.starting) return;
+    state.starting = true;
+    var runSeq = ++state.runSeq;
     $('#start').disabled = true;
+    $('#rescan').disabled = true;
+    $('#days').disabled = true;
+    var days = Number($('#days').value) || 7;
+    store.set('emc_days', String(days));   // 断点按当前窗口保存；失败/被杀后重启也能对上
+
+    var cp = null;
+    if (resume) {
+      cp = await Store.loadCheckpoint();
+      if (!cp || !EMC.isResumable(cp, days, Date.now())) {
+        await Store.clearCheckpoint();
+        await refreshResume();
+        setErr('上次扫描进度已过期（超过 ' + Math.round(EMC.CHECKPOINT_TTL_MS / 60000) +
+          ' 分钟或跨过每日结算点），已丢弃，请重新扫描。');
+        $('#start').disabled = false;
+        $('#rescan').disabled = false;
+        $('#days').disabled = false;
+        state.starting = false;
+        return;
+      }
+    } else {
+      await Store.clearCheckpoint();
+    }
+
+    setErr('');
+    $('#resume').hidden = true;
     $('#prog').hidden = false;
-    $('#pfill').style.width = '0%';
-    $('#ptext').textContent = '准备中…';
+    resetProgressBar();
+    $('#ptext').textContent = cp ? '继续上次扫描…' : '准备中…';
     var ctrl = new AbortController();
     state.controller = ctrl;
 
@@ -973,8 +1094,17 @@
         key: key,
         days: days,
         signal: ctrl.signal,
-        onProgress: setProgress,
+        resume: cp,
+        checkpoint: checkpointAdapter(),
+        onCheckpointError: function (e) {
+          if (typeof console !== 'undefined' && console.warn) console.warn('checkpoint save failed', e);
+        },
+        onProgress: function (p) {
+          if (runSeq !== state.runSeq) return;
+          setProgress(p);
+        },
         onRetry: function (sec) {
+          if (runSeq !== state.runSeq) return;
           $('#ptext').textContent = '触发官方限流，等待 ' + sec + ' 秒…';
         }
       });
@@ -982,33 +1112,60 @@
       else store.del('emc_key');
       store.set('emc_days', String(days));
       await Store.save(res);
+      await Store.clearCheckpoint(res.checkpoint_id);
       $('#prog').hidden = true;
       $('#key').value = $('#remember').checked ? $('#key').value : '';
       $('#gate').hidden = !!$('#remember').checked;
+      $('#resume').hidden = true;
       renderResult(res, false);
       updateFoot();
     } catch (e) {
       $('#prog').hidden = true;
       if (e && e.name === 'AbortError') {
+        await Store.clearCheckpoint();
         setErr('已取消。');
+      } else if (e && e.name === 'StaleScanError') {
+        await Store.clearCheckpoint();
+        setErr('本次扫描耗时过长或跨过了每日结算点，数据已作废，请重新扫描。');
       } else if (e && e.name === 'KeyError') {
         setErr('❌ API Key 无效或查询失败。\n' + (e.detail ? '服务器返回: ' + e.detail : '') +
                '\n请确认 Key 正确（游戏内 /api key create），或稍后重试。');
       } else {
         setErr('❌ 扫描失败：' + (e && e.message ? e.message : e) + '\n请检查网络后重试。');
       }
+      await refreshResume();
     } finally {
       $('#start').disabled = false;
+      $('#rescan').disabled = false;
+      $('#days').disabled = false;
       state.controller = null;
+      state.starting = false;
     }
   }
 
   // ── 事件：扫描 / 备份 / Key ─────────────
-  $('#start').onclick = startScan;
+  $('#start').onclick = function () { startScan(false); };
   $('#cancel').onclick = function () { if (state.controller) state.controller.abort(); };
   $('#rescan').onclick = function () {
     if (!$('#key').value) { $('#gate').hidden = false; $('#key').focus(); return; }
-    startScan();
+    startScan(false);
+  };
+  $('#resumeGo').onclick = function () {
+    if (!($('#key').value || '').trim()) {
+      setErr('继续上次扫描需要 API Key。');
+      $('#gate').hidden = false;
+      $('#key').focus();
+      return;
+    }
+    startScan(true);
+  };
+  $('#resumeDrop').onclick = async function () {
+    await Store.clearCheckpoint();
+    await refreshResume();
+  };
+  $('#days').onchange = function () {
+    store.set('emc_days', this.value);
+    if (!state.controller && !state.starting) refreshResume();
   };
   $('#changekey').onclick = function () {
     $('#menu').open = false;
@@ -1060,11 +1217,11 @@
 
   $('#empty').addEventListener('click', function (e) {
     if (e.target.id === 'fill') {
-      if (($('#key').value || '').trim()) startScan();
+      if (($('#key').value || '').trim()) startScan(false);
       else { $('#gate').hidden = false; $('#key').focus(); }
     } else if (e.target.id === 'widen') {
       $('#days').value = '14';
-      if ($('#key').value) startScan();
+      if ($('#key').value) startScan(false);
       else { $('#gate').hidden = false; $('#key').focus(); }
     } else if (e.target.id === 'clearfilter') {
       resetFilters();
@@ -1096,6 +1253,7 @@
     if (cached) renderResult(cached, true);
     else emptyIdle();
     await updateFoot();
+    await refreshResume();
   })();
 })();
 </script>

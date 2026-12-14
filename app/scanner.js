@@ -2,10 +2,16 @@
  * EarthMC 可抢城镇扫描器（纯前端，浏览器 / WebView / Node 均可运行）
  *
  * 规则见 README：
- *   开放加入 + 非废墟 + 无议员 + 市长 42 天失活时刻落在窗口内 + 市长不是最后一名活跃居民
+ *   开放加入 + 非废墟 + 无议员 + 市长 42 天失活时刻落在窗口内
  *
  * 用法：
  *   EMC.scan({ key, days, onProgress, signal })
+ *
+ * 断点续扫：
+ *   EMC.scan({ key, days, resume, checkpoint })
+ *   - resume：已保存的进度（含 now / ids / batches）；续扫固定沿用原 now
+ *   - checkpoint：{ saveMeta(meta), saveBatch(scanId, stage, index, data) }
+ *   - 是否还能续扫由 EMC.isResumable(cp, days, now) 判断
  */
 (function (root) {
   'use strict';
@@ -19,6 +25,10 @@
   var CONCURRENCY = 4;
   var RATE_PER_SEC = 2.4;
   var TRANSIENT_401 = /no api key specified/i;
+  // 断点续扫：同一轮扫描的数据基准时间固定为 T0（now），且只在短时间内允许续扫；
+  // 超过 TTL 或跨过每日结算点必须重扫，避免把不同时刻的数据当成同一快照。
+  var CHECKPOINT_VERSION = 1;
+  var CHECKPOINT_TTL_MS = 10 * 60 * 1000;
 
   // ── 小工具 ─────────────────────────────
   function chunk(arr, n) {
@@ -58,6 +68,28 @@
                      BOUNDARY_UTC_HOUR, 0, 0, 0);
     if (ms > b) b += DAY;
     return b;
+  }
+
+  /** 严格晚于 ms 的下一个每日结算点 */
+  function nextBoundaryAfter(ms) {
+    var b = nextDayBoundary(ms);
+    if (b <= ms) b += DAY;
+    return b;
+  }
+
+  /** 断点是否还能续扫：同窗口、未超时、未跨结算点、格式一致 */
+  function isResumable(cp, days, now) {
+    if (!cp || Number(cp.version) !== CHECKPOINT_VERSION) return false;
+    if (!cp.scanId || !cp.now) return false;
+    if (Number(cp.days) !== Number(days)) return false;
+    var t0 = Number(cp.now);
+    var t = now == null ? Date.now() : Number(now);
+    if (!isFinite(t0) || !isFinite(t)) return false;
+    if (t < t0 - 60000) return false;              // 时钟倒退
+    if (t - t0 > CHECKPOINT_TTL_MS) return false;  // 停顿太久
+    if (t >= nextBoundaryAfter(t0)) return false;  // 跨过了每日结算点
+    if (!Array.isArray(cp.ids) || !cp.ids.length) return false;
+    return true;
   }
 
   /** 毫秒 → UTC+8 的「YYYY-MM-DD HH:mm」 */
@@ -195,8 +227,10 @@
         });
       });
       var values = Object.keys(lastOnline).map(function (k) { return lastOnline[k]; });
-      if (!values.length) return;
-      if (Math.max.apply(null, values) === mlo) return;   // 市长是最后一人 → 废墟，不是转移
+      if (!values.length) return;   // residents 为空或居民数据缺失：算不出活跃居民，暂不列出
+      // 不排除「市长是最后一名活跃居民」的镇（含只有市长一人）：
+      // 在结算前加入并保持活跃的新居民会成为最活跃居民并接任，
+      // 这类镇反而是没有现有竞争者的目标。
 
       resList.sort(function (a, b) { return (b.last_online || 0) - (a.last_online || 0); });
 
@@ -272,21 +306,66 @@
     var limiter = new Limiter(opts.ratePerSec || RATE_PER_SEC);
     var concurrency = opts.concurrency || CONCURRENCY;
     var req = makeClient(key, limiter, signal, onRetry);
-    var now = Date.now();
+
+    var checkpoint = opts.checkpoint || null;
+    var resume = opts.resume || null;
+    if (resume && (Number(resume.version) !== CHECKPOINT_VERSION ||
+        Number(resume.days) !== days || !resume.now || !resume.scanId ||
+        !Array.isArray(resume.ids))) {
+      resume = null;
+    }
+    var resumedAt = resume ? Date.now() : null;
+    var now = resume ? Number(resume.now) : Date.now();
+    var startedAt = resume ? Number(resume.startedAt || resume.now) : now;
+    var scanId = resume ? String(resume.scanId) : String(now);
+    var ids = resume ? resume.ids.slice() : null;
+    var pre = (resume && resume.batches) || {};
+    var checkpointOn = !!checkpoint;
+
+    async function saveMeta(meta) {
+      if (!checkpointOn || !checkpoint || typeof checkpoint.saveMeta !== 'function') return;
+      try { await checkpoint.saveMeta(meta); }
+      catch (e) {
+        checkpointOn = false;
+        if (opts.onCheckpointError) opts.onCheckpointError(e);
+      }
+    }
+    async function saveBatch(stage, index, data) {
+      if (!checkpointOn || !checkpoint || typeof checkpoint.saveBatch !== 'function') return;
+      try { await checkpoint.saveBatch(scanId, stage, index, data); }
+      catch (e) {
+        checkpointOn = false;
+        if (opts.onCheckpointError) opts.onCheckpointError(e);
+      }
+    }
 
     function runBatches(path, items, size, stage) {
       var batches = chunk(items, size);
+      var saved = pre[stage] || {};
       var out = [];
-      var next = 0, done = 0;
-      onProgress({ stage: stage, done: 0, total: batches.length });
-      if (!batches.length) return Promise.resolve(out);
+      var skip = {};
+      var done = 0;
+      for (var bi = 0; bi < batches.length; bi++) {
+        if (Object.prototype.hasOwnProperty.call(saved, bi) && Array.isArray(saved[bi])) {
+          skip[bi] = true;
+          out.push.apply(out, saved[bi]);
+          done++;
+        }
+      }
+      onProgress({ stage: stage, done: done, total: batches.length });
+      if (done >= batches.length) return Promise.resolve(out);
+      var next = 0;
       async function worker() {
         while (true) {
           throwIfAborted(signal);
           var i = next++;
           if (i >= batches.length) return;
+          if (skip[i]) continue;
           var data = await req('POST', path, { query: batches[i] });
-          if (Array.isArray(data)) out.push.apply(out, data);
+          if (Array.isArray(data)) {
+            out.push.apply(out, data);
+            await saveBatch(stage, i, data);
+          }
           done++;
           onProgress({ stage: stage, done: done, total: batches.length });
         }
@@ -297,9 +376,19 @@
     }
 
     onProgress({ stage: 'index', done: 0, total: 1 });
-    var index = await req('GET', '/towns');
-    throwIfAborted(signal);
-    var ids = index.filter(function (t) { return t && t.uuid; }).map(function (t) { return t.uuid; });
+    if (!ids) {
+      var index = await req('GET', '/towns');
+      throwIfAborted(signal);
+      ids = index.filter(function (t) { return t && t.uuid; }).map(function (t) { return t.uuid; });
+      await saveMeta({
+        version: CHECKPOINT_VERSION,
+        scanId: scanId,
+        now: now,
+        days: days,
+        startedAt: startedAt,
+        ids: ids
+      });
+    }
     onProgress({ stage: 'index', done: 1, total: 1 });
 
     var towns = await runBatches('/towns', ids, TOWN_BATCH, 'towns');
@@ -321,22 +410,36 @@
     resPlayers.forEach(function (p) { if (p && p.name) pByName[lower(p.name)] = p; });
 
     var built = buildResults(near, pByName, now);
-    return {
+    var finishedAt = Date.now();
+    if (finishedAt - now > CHECKPOINT_TTL_MS || finishedAt >= nextBoundaryAfter(now)) {
+      var stale = new Error('本次扫描耗时过长或跨过了每日结算点');
+      stale.name = 'StaleScanError';
+      throw stale;
+    }
+    var result = {
       now: now,
       days: days,
       total_towns: towns.length,
       candidates: cand.length,
       near: near.length,
       rows: built.rows,
-      details: built.details
+      details: built.details,
+      started_at: startedAt,
+      completed_at: finishedAt,
+      checkpoint_id: scanId
     };
+    if (resumedAt) result.resumed_at = resumedAt;
+    return result;
   }
 
   var EMC = {
     API: API,
     DAY: DAY,
     INACTIVE: INACTIVE,
+    CHECKPOINT_VERSION: CHECKPOINT_VERSION,
+    CHECKPOINT_TTL_MS: CHECKPOINT_TTL_MS,
     nextDayBoundary: nextDayBoundary,
+    isResumable: isResumable,
     fmtCN: fmtCN,
     candidateTowns: candidateTowns,
     nearTowns: nearTowns,

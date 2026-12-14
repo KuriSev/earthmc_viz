@@ -111,6 +111,21 @@ async function main() {
         out.listLen = (await EMCDB.listScans(db)).length;
         const backup = await EMCDB.exportAll(db);
         out.backup = { scans: backup.scans.length, towns: backup.towns.length };
+
+        // 断点存储：元信息 + 批次可读回，清除后为空
+        await EMCDB.saveCheckpointMeta(db, {
+          version: 1, scanId: 's1', now: now, days: 7, startedAt: now, ids: ['u1']
+        });
+        await EMCDB.saveCheckpointBatch(db, 's1', 'towns', 0, [{ uuid: 'u1' }]);
+        const cp = await EMCDB.loadCheckpoint(db);
+        out.checkpoint = cp ? {
+          scanId: cp.scanId,
+          batch: cp.batches.towns[0].length,
+          count: cp.batch_count
+        } : null;
+        await EMCDB.clearCheckpoint(db, 's1');
+        out.checkpointAfterClear = await EMCDB.loadCheckpoint(db);
+
         await EMCDB.clearAll(db);
         out.afterClear = (await EMCDB.listScans(db)).length;
         await EMCDB.importAll(db, backup);
@@ -204,6 +219,48 @@ async function main() {
       document.querySelector('#clearall').click();
       const afterClear = document.querySelectorAll('#list .town[data-id]').length;
 
+      // ── 断点续扫：让市长阶段失败，再点「继续上次扫描」 ──
+      let failPlayers = true;
+      window.fetch = async (url, opts) => {
+        const method = (opts && opts.method) || 'GET';
+        const body = opts && opts.body ? JSON.parse(opts.body) : null;
+        if (method === 'POST' && url.endsWith('/players') && failPlayers) {
+          return {
+            ok: false, status: 500,
+            json: async () => { throw new Error('mock fail'); },
+            text: async () => 'mock fail'
+          };
+        }
+        let data;
+        if (method === 'GET' && url.endsWith('/towns')) data = towns.map(t => ({ name: t.name, uuid: t.uuid }));
+        else if (url.endsWith('/towns')) data = body.query.map(id => by[id]).filter(Boolean);
+        else if (url.endsWith('/players')) data = body.query.map(n => players[n.toLowerCase()]).filter(Boolean);
+        else throw new Error('unexpected ' + url);
+        return { ok: true, status: 200, json: async () => data, text: async () => JSON.stringify(data) };
+      };
+      document.querySelector('#key').value = 'demo_key_123456';
+      document.querySelector('#start').click();
+      for (let i = 0; i < 120; i++) {
+        await new Promise(r => setTimeout(r, 100));
+        if (document.querySelector('#prog').hidden && !document.querySelector('#resume').hidden) break;
+      }
+      const resumeShown = !document.querySelector('#resume').hidden;
+      const resumeText = document.querySelector('#resumetext').textContent;
+      const failErr = document.querySelector('#err').textContent;
+
+      failPlayers = false;
+      document.querySelector('#resumeGo').click();
+      for (let i = 0; i < 120; i++) {
+        await new Promise(r => setTimeout(r, 100));
+        if (document.querySelector('#prog').hidden && document.querySelector('#resume').hidden) break;
+      }
+      const resumedSub = document.querySelector('#sub').textContent;
+      const resumedRows = document.querySelectorAll('#list .town[data-id]').length;
+      const resumeHiddenAfter = document.querySelector('#resume').hidden;
+      const db2 = await EMCDB.open();
+      const cpAfter = await EMCDB.loadCheckpoint(db2);
+      const cpAfterResume = cpAfter ? cpAfter.scanId : null;
+
       return JSON.stringify({
         sub: document.querySelector('#sub').textContent,
         foot: document.querySelector('#foot').textContent,
@@ -214,7 +271,14 @@ async function main() {
         filterBadge: filterBadge,
         filterBadgeHidden: filterBadgeHidden,
         afterClear: afterClear,
-        modalOpen: modalOpen
+        modalOpen: modalOpen,
+        resumeShown: resumeShown,
+        resumeText: resumeText,
+        failErr: failErr,
+        resumedSub: resumedSub,
+        resumedRows: resumedRows,
+        resumeHiddenAfter: resumeHiddenAfter,
+        cpAfterResume: cpAfterResume
       });
     })()`);
     console.log('UI 扫描:', uiScan);
@@ -227,6 +291,13 @@ async function main() {
       throw new Error('移动端筛选角标应为 1，实际 ' + ui.filterBadge + ' hidden=' + ui.filterBadgeHidden);
     }
     if (ui.afterClear !== 2) throw new Error('清除后应恢复 2 个，实际 ' + ui.afterClear);
+    if (!ui.resumeShown) throw new Error('扫描失败后应显示续扫提示');
+    if (ui.resumeText.indexOf('上次扫描未完成') < 0) throw new Error('续扫提示文案不对：' + ui.resumeText);
+    if (ui.failErr.indexOf('扫描失败') < 0) throw new Error('失败提示应为扫描失败：' + ui.failErr);
+    if (ui.resumedSub.indexOf('中断续扫') < 0) throw new Error('续扫结果应标注中断续扫：' + ui.resumedSub);
+    if (ui.resumedRows !== 2) throw new Error('续扫后应有 2 个结果，实际 ' + ui.resumedRows);
+    if (!ui.resumeHiddenAfter) throw new Error('续扫成功后应隐藏续扫提示');
+    if (ui.cpAfterResume) throw new Error('续扫成功后应清除断点，仍有：' + ui.cpAfterResume);
     if (!ui.modalOpen) throw new Error('点击卡片应打开详情');
     console.log('筛选/搜索断言通过');
   } finally {

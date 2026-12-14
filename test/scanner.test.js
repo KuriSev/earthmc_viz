@@ -42,6 +42,32 @@ function fail(status, text) {
   console.log('✓ 结算点计算');
 })();
 
+// ── 断点有效期 ───────────────────────────
+(function testResumable() {
+  const base = Date.UTC(2026, 11, 14, 1, 0); // 09:00 UTC，距 10:00 结算点还早
+  const cp = {
+    version: EMC.CHECKPOINT_VERSION, scanId: 's1', now: base,
+    days: 7, startedAt: base, ids: ['u1']
+  };
+  assert.strictEqual(EMC.isResumable(cp, 7, base + 5 * 60000), true);
+  assert.strictEqual(EMC.isResumable(cp, 7, base + EMC.CHECKPOINT_TTL_MS + 1), false, '超过 TTL');
+  assert.strictEqual(EMC.isResumable(cp, 14, base + 60000), false, '窗口不同');
+  assert.strictEqual(EMC.isResumable({ ...cp, version: 0 }, 7, base + 60000), false, '版本不同');
+  assert.strictEqual(EMC.isResumable({ ...cp, ids: [] }, 7, base + 60000), false, '没有城镇索引');
+
+  // 09:59:30 开始，1 分钟后跨过 10:00（UTC）结算点 → 失效
+  const near = Date.UTC(2026, 11, 14, 9, 59, 30);
+  const cp2 = { ...cp, now: near, startedAt: near };
+  assert.strictEqual(EMC.isResumable(cp2, 7, near + 5000), true);
+  assert.strictEqual(EMC.isResumable(cp2, 7, near + 60000), false, '跨结算点');
+
+  // 恰好 10:00 开始：下一个结算点是次日，不应立即失效
+  const at = Date.UTC(2026, 11, 14, 10, 0, 0);
+  const cp3 = { ...cp, now: at, startedAt: at };
+  assert.strictEqual(EMC.isResumable(cp3, 7, at + 60000), true);
+  console.log('✓ 断点有效期');
+})();
+
 // ── 规则 1-3 ─────────────────────────────
 (function testFilters() {
   const towns = [
@@ -125,8 +151,10 @@ function buildFixture() {
   assert.strictEqual(res.total_towns, 6);
   assert.strictEqual(res.candidates, 3, '规则1-3 应剩 Good/MayorLast/Far');
   assert.strictEqual(res.near, 2, 'Good + MayorLast 在窗口内');
-  assert.strictEqual(res.rows.length, 1, '只有 Good 有继任者');
+  assert.strictEqual(res.rows.length, 2, '只有市长一人的镇也应列出');
   assert.strictEqual(res.rows[0].town, 'Good');
+  assert.strictEqual(res.rows[1].town, 'MayorLast');
+  assert.strictEqual(res.rows[1].other_active, 0, 'MayorLast 没有其他活跃居民');
 
   const d = res.details['u1'];
   assert.ok(d, '详情应存在');
@@ -134,9 +162,11 @@ function buildFixture() {
   assert.strictEqual(d.ranks.Builder, undefined, '空职位不输出');
   assert.strictEqual(d.spawn.x, 1.7);
   assert.strictEqual(res.rows[0].other_active, 1);
+  assert.ok(res.details['u5'], 'MayorLast 也应有详情');
   console.log('✓ 全流程（含筛选、窗口、继任判定、详情）');
 })()
   .then(testTransientAuth)
+  .then(testResume)
   .catch(e => { console.error('✗ 测试失败:', e); process.exit(1); });
 
 // ── 401 抖动重试 / 无效 key ──────────────
@@ -172,6 +202,104 @@ async function testTransientAuth() {
   }
   assert.ok(err && err.name === 'KeyError', '无效 key 应抛 KeyError');
   console.log('✓ 无效 key 识别');
+}
+
+// ── 断点续扫 ─────────────────────────────
+async function testResume() {
+  const { towns, players } = buildFixture();
+  const byUuid = {};
+  towns.forEach(t => { byUuid[t.uuid] = t; });
+
+  function makeCheckpointStore() {
+    let meta = null;
+    const batches = {};
+    return {
+      adapter: {
+        saveMeta: async function (m) { meta = JSON.parse(JSON.stringify(m)); },
+        saveBatch: async function (scanId, stage, index, data) {
+          (batches[stage] = batches[stage] || {})[index] = JSON.parse(JSON.stringify(data));
+        }
+      },
+      load: function () {
+        if (!meta) return null;
+        return Object.assign({}, JSON.parse(JSON.stringify(meta)), {
+          batches: JSON.parse(JSON.stringify(batches))
+        });
+      }
+    };
+  }
+
+  function installFetch(counter) {
+    globalThis.fetch = async function (url, opts) {
+      counter.n++;
+      const method = (opts && opts.method) || 'GET';
+      const body = opts && opts.body ? JSON.parse(opts.body) : null;
+      if (method === 'GET' && url.endsWith('/towns')) {
+        return ok(towns.map(t => ({ name: t.name, uuid: t.uuid })));
+      }
+      if (url.endsWith('/towns')) {
+        return ok(body.query.map(id => byUuid[id]).filter(Boolean));
+      }
+      if (url.endsWith('/players')) {
+        return ok(body.query.map(n => players[n.toLowerCase()]).filter(Boolean));
+      }
+      return fail(404, 'not found');
+    };
+  }
+
+  const store = makeCheckpointStore();
+  let counter = { n: 0 };
+  installFetch(counter);
+  const first = await EMC.scan({
+    key: 'fake', days: 7, ratePerSec: 100000, concurrency: 2,
+    checkpoint: store.adapter
+  });
+  assert.strictEqual(first.rows.length, 2);
+  const cp = store.load();
+  assert.ok(cp && cp.batches && cp.batches.towns, '应保存城镇批次');
+  assert.ok(cp.batches.mayors && cp.batches.residents, '应保存市长/居民批次');
+
+  // 所有批次都在断点里：续扫不再发请求，且沿用原基准时间
+  counter = { n: 0 };
+  installFetch(counter);
+  const second = await EMC.scan({
+    key: 'fake', days: 7, ratePerSec: 100000, concurrency: 2,
+    resume: cp, checkpoint: store.adapter
+  });
+  assert.strictEqual(counter.n, 0, '断点完整时不应再请求 API');
+  assert.strictEqual(second.now, first.now, '续扫沿用原 now');
+  assert.deepStrictEqual(second.rows.map(r => r.town), first.rows.map(r => r.town));
+
+  // 删掉一个城镇批次：只补拉这一批
+  const cp2 = store.load();
+  const townKeys = Object.keys(cp2.batches.towns);
+  delete cp2.batches.towns[townKeys[0]];
+  counter = { n: 0 };
+  installFetch(counter);
+  const third = await EMC.scan({
+    key: 'fake', days: 7, ratePerSec: 100000, concurrency: 2,
+    resume: cp2, checkpoint: store.adapter
+  });
+  assert.strictEqual(counter.n, 1, '只应补拉缺失的 1 个批次');
+  assert.deepStrictEqual(third.rows.map(r => r.town), first.rows.map(r => r.town));
+  assert.strictEqual(third.now, first.now);
+  assert.ok(third.resumed_at, '应记录续扫开始时间');
+
+  // 即使所有批次都在断点里，超过 TTL 的会话也必须作废
+  const cpOld = store.load();
+  cpOld.now = Date.now() - EMC.CHECKPOINT_TTL_MS - 1000;
+  cpOld.startedAt = cpOld.now;
+  let staleErr = null;
+  try {
+    await EMC.scan({
+      key: 'fake', days: 7, ratePerSec: 100000, concurrency: 2,
+      resume: cpOld
+    });
+  } catch (e) {
+    staleErr = e;
+  }
+  assert.ok(staleErr && staleErr.name === 'StaleScanError', '过期会话应抛 StaleScanError');
+  console.log('✓ 断点续扫');
 
   console.log('\n全部通过');
 }

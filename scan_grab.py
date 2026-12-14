@@ -212,7 +212,7 @@ def scan(api: Api, days: int, dry_run: bool = False) -> dict:
         near.append((t, int(lo), expiry, transfer))
     print(f"  市长将在 {days} 天内失活：{len(near)} 个", file=sys.stderr)
 
-    # 规则 4 判定：市长必须是「非最后一名活跃居民」才会转移
+    # 规则 4 判定：窗口内的镇都列出；市长是最后活跃居民时，加入后仍可接任
     resident_names = sorted({(r.get("name") or "") for t, _, _, _ in near
                              for r in (t.get("residents") or []) if r.get("name")},
                             key=str.lower)
@@ -241,9 +241,8 @@ def scan(api: Api, days: int, dry_run: bool = False) -> dict:
                 "last_online_cn": fmt_cn(lo) if lo else "无数据",
             })
         if not last_online:
-            continue
-        if max(last_online.values()) == m_lo:
-            continue          # 市长就是最后一人 → 变废墟，不是转移
+            continue          # residents 为空或居民数据缺失：算不出活跃居民，暂不列出
+        # 不排除市长是最后活跃居民（含只有市长一人）的镇：加入并保持活跃后可在结算时接任
         res_list.sort(key=lambda x: (x["last_online"] or 0), reverse=True)
 
         status = t.get("status") or {}
