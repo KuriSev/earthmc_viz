@@ -1,9 +1,20 @@
 # 更新日志
 
-本项目版本号与 git tag 一致（`v0.3.0` → versionName `0.3.0`）。
+本项目版本号与 git tag 一致（`v0.3.1` → versionName `0.3.1`）。
 Release 说明由 `scripts/changelog.py` 从本文件提取对应 tag 的条目生成。
 
 ## [Unreleased]
+
+## [v0.3.1] - 2026-12-14
+
+### 变更
+
+- 构建：为 tag 发布启用 release 签名；Release 产物为 `app-release.apk`，后续同签名版本可直接覆盖安装。
+
+### 说明
+
+- 本次无应用功能改动，功能与 v0.3.0 相同。
+- 首次从 debug 版切换过来仍需卸载旧包（先导出备份，安装后导入）。
 
 ## [v0.3.0] - 2026-12-14
 
