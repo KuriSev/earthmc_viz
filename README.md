@@ -11,6 +11,7 @@ EarthMC 数据可视化工具（独立于 AstrBot，不含聊天机器人功能�
 官方继任规则（<https://earthmc.net/docs/town>）：
 
 - 市长 **42 天未登录即失活**，结算时自动继任
+- 「新的一天」（每日结算点）当前为 **UTC 11:00 = UTC+8 19:00**：11 月夏令时结束（进入冬令时）后官方把新的一天推后 1 小时；次年夏令时开始若恢复 18:00，需要同步改回 UTC 10:00（`scanner.js` / `scan_grab.py` / 测试）。确认依据见 [docs/domain-rules.md](docs/domain-rules.md)。App 打开旧缓存时会按当前结算点重算预计继任时间，不用先重新扫描
 - 有议员（Councillor）→ **资历最长的议员**接任
 - 无议员 → **最活跃的居民**接任
 - **Premium 市长永久保留职位**，不触发继任
@@ -79,6 +80,7 @@ python3 scan_grab.py --dry-run
   | 超额 | `status.isOverClaimed === true` | 否 | 超额（金色） |
 
   「开放」是候选的既定前提，默认选中只作校验；「公开」不选中时才会看到那 4 个非公开镇。
+- 详情弹窗的居民表在每位玩家名字下方显示「加入城镇」时间（`/v4/players` 的 `timestamps.joinedTownAt`，UTC+8）；旧扫描缓存里没有该字段时显示「无数据」，重新扫描后填充；[详情预览（示例数据）](docs/screenshots/detail-joined.png)
 - 已实测 CORS：`api.earthmc.net` 返回 `access-control-allow-origin: *`，预检允许 `Authorization`，`file://` 页面可直接带 Bearer 请求
 
 ### 本地数据库（IndexedDB）
@@ -110,7 +112,7 @@ python3 scan_grab.py --dry-run
 
 为了保证续扫前后不出现明显的数据时间错位：
 
-- 只有 `now - T0 <= 10 分钟` 且没有跨过**每日结算点**（UTC 10:00）才允许续扫；
+- 只有 `now - T0 <= 10 分钟` 且没有跨过**每日结算点**（UTC 11:00 = UTC+8 19:00）才允许续扫；
 - 续扫期间如果整轮扫描（从 T0 算起）超过 10 分钟或跨过结算点，结果作废，需要重新扫描；
 - 断点在扫描成功、用户取消、过期或用户点「放弃」时清除；
 - 续扫结果会标注「扫描于 T0 · 中断续扫，完成于 T1」。

@@ -99,7 +99,7 @@ async function main() {
         const now = Date.now();
         const sample = {
           now: now, days: 7, total_towns: 10, candidates: 3, near: 1,
-          rows: [{ id: 'u1', town: 'T', transfer_at: now + 86400000, days_left: 1 }],
+          rows: [{ id: 'u1', town: 'T', mayor_last_online_at: now - 40 * 86400000, transfer_at: now + 86400000, days_left: 1 }],
           details: { u1: { town: 'T', residents: [{ name: 'a', last_online: now }] } }
         };
         const rec = await EMCDB.saveScan(db, sample);
@@ -143,9 +143,14 @@ async function main() {
     await sleep(1800);
     const afterReload = await evaluate(ws, `JSON.stringify({
       foot: (document.querySelector('#foot')||{}).textContent || '',
-      sub: (document.querySelector('#sub')||{}).textContent || ''
+      sub: (document.querySelector('#sub')||{}).textContent || '',
+      card: (document.querySelector('#list .town')||{}).textContent || ''
     })`);
     console.log('重载后:', afterReload);
+    const reloaded = JSON.parse(afterReload);
+    if (reloaded.card.indexOf('19:00') < 0) {
+      throw new Error('旧缓存渲染时应按新结算点重算为 19:00：' + reloaded.card);
+    }
 
     // 模拟一次完整扫描（mock fetch），验证 UI → 扫描 → 存库 → 渲染
     const uiScan = await evaluate(ws, `(async () => {
@@ -173,13 +178,14 @@ async function main() {
         mk('Far', 'u6', { residents: [{ name: 'M_Far' }, { name: 'O_Far' }] })
       ];
       const by = {}; towns.forEach(t => { by[t.uuid] = t; });
+      const joinedGood = now - 20 * DAY;
       const players = {
-        m_good: { name: 'M_Good', timestamps: { lastOnline: now - INACTIVE + 2 * DAY }, status: {} },
-        o_good: { name: 'O_Good', timestamps: { lastOnline: now - DAY }, status: {} },
-        m_rich: { name: 'M_Rich', timestamps: { lastOnline: now - INACTIVE + 3 * DAY }, status: {} },
-        o_rich: { name: 'O_Rich', timestamps: { lastOnline: now - DAY }, status: {} },
-        m_far: { name: 'M_Far', timestamps: { lastOnline: now - INACTIVE + 20 * DAY }, status: {} },
-        o_far: { name: 'O_Far', timestamps: { lastOnline: now - DAY }, status: {} }
+        m_good: { name: 'M_Good', timestamps: { lastOnline: now - INACTIVE + 2 * DAY, joinedTownAt: joinedGood }, status: {} },
+        o_good: { name: 'O_Good', timestamps: { lastOnline: now - DAY, joinedTownAt: now - 3 * DAY }, status: {} },
+        m_rich: { name: 'M_Rich', timestamps: { lastOnline: now - INACTIVE + 3 * DAY, joinedTownAt: now - 40 * DAY }, status: {} },
+        o_rich: { name: 'O_Rich', timestamps: { lastOnline: now - DAY, joinedTownAt: now - 5 * DAY }, status: {} },
+        m_far: { name: 'M_Far', timestamps: { lastOnline: now - INACTIVE + 20 * DAY, joinedTownAt: now - 60 * DAY }, status: {} },
+        o_far: { name: 'O_Far', timestamps: { lastOnline: now - DAY, joinedTownAt: now - 4 * DAY }, status: {} }
       };
       window.fetch = async (url, opts) => {
         const method = (opts && opts.method) || 'GET';
@@ -202,6 +208,10 @@ async function main() {
       const initialRows = document.querySelectorAll('#list .town[data-id]').length;
       document.querySelector('#list .town[data-id]').click();
       const modalOpen = !document.querySelector('#ov').hidden;
+      const modalText = document.querySelector('#md').textContent;
+      const modalJoined = modalText.indexOf('加入城镇 ' + EMC.fmtCN(joinedGood)) >= 0;
+      const modalNoMayorTimelineRow = modalText.indexOf('市长加入城镇' + EMC.fmtCN(joinedGood)) < 0;
+      const modalTransfer19 = modalText.indexOf('19:00') >= 0;
       document.querySelector('#close').click();
 
       const q = document.querySelector('#q');
@@ -272,6 +282,9 @@ async function main() {
         filterBadgeHidden: filterBadgeHidden,
         afterClear: afterClear,
         modalOpen: modalOpen,
+        modalJoined: modalJoined,
+        modalNoMayorTimelineRow: modalNoMayorTimelineRow,
+        modalTransfer19: modalTransfer19,
         resumeShown: resumeShown,
         resumeText: resumeText,
         failErr: failErr,
@@ -299,6 +312,9 @@ async function main() {
     if (!ui.resumeHiddenAfter) throw new Error('续扫成功后应隐藏续扫提示');
     if (ui.cpAfterResume) throw new Error('续扫成功后应清除断点，仍有：' + ui.cpAfterResume);
     if (!ui.modalOpen) throw new Error('点击卡片应打开详情');
+    if (!ui.modalJoined) throw new Error('详情应显示玩家加入城镇时间');
+    if (!ui.modalNoMayorTimelineRow) throw new Error('继任时间线不应再有「市长加入城镇」行');
+    if (!ui.modalTransfer19) throw new Error('预计继任时间应为 19:00 结算点');
     console.log('筛选/搜索断言通过');
   } finally {
     if (ws) try { ws.close(); } catch (e) {}

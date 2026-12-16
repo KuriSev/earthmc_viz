@@ -30,21 +30,21 @@ function fail(status, text) {
 
 // ── 时间口径 ─────────────────────────────
 (function testBoundary() {
-  // 2026-11-29 09:59 UTC → 当天 10:00
-  let t = Date.UTC(2026, 10, 29, 9, 59);
-  assert.strictEqual(EMC.nextDayBoundary(t), Date.UTC(2026, 10, 29, 10, 0));
-  // 10:01 → 次日 10:00
-  t = Date.UTC(2026, 10, 29, 10, 1);
-  assert.strictEqual(EMC.nextDayBoundary(t), Date.UTC(2026, 10, 30, 10, 0));
-  // 恰好 10:00 → 当天
-  t = Date.UTC(2026, 10, 29, 10, 0);
+  // 2026-11-29 10:59 UTC → 当天 11:00（UTC+8 19:00）
+  let t = Date.UTC(2026, 10, 29, 10, 59);
+  assert.strictEqual(EMC.nextDayBoundary(t), Date.UTC(2026, 10, 29, 11, 0));
+  // 11:01 → 次日 11:00
+  t = Date.UTC(2026, 10, 29, 11, 1);
+  assert.strictEqual(EMC.nextDayBoundary(t), Date.UTC(2026, 10, 30, 11, 0));
+  // 恰好 11:00 → 当天
+  t = Date.UTC(2026, 10, 29, 11, 0);
   assert.strictEqual(EMC.nextDayBoundary(t), t);
   console.log('✓ 结算点计算');
 })();
 
 // ── 断点有效期 ───────────────────────────
 (function testResumable() {
-  const base = Date.UTC(2026, 11, 14, 1, 0); // 09:00 UTC，距 10:00 结算点还早
+  const base = Date.UTC(2026, 11, 14, 1, 0); // 01:00 UTC（UTC+8 09:00），距 11:00 UTC 结算点还早
   const cp = {
     version: EMC.CHECKPOINT_VERSION, scanId: 's1', now: base,
     days: 7, startedAt: base, ids: ['u1']
@@ -55,14 +55,14 @@ function fail(status, text) {
   assert.strictEqual(EMC.isResumable({ ...cp, version: 0 }, 7, base + 60000), false, '版本不同');
   assert.strictEqual(EMC.isResumable({ ...cp, ids: [] }, 7, base + 60000), false, '没有城镇索引');
 
-  // 09:59:30 开始，1 分钟后跨过 10:00（UTC）结算点 → 失效
-  const near = Date.UTC(2026, 11, 14, 9, 59, 30);
+  // 10:59:30 UTC 开始，1 分钟后跨过 11:00（UTC）结算点 → 失效
+  const near = Date.UTC(2026, 11, 14, 10, 59, 30);
   const cp2 = { ...cp, now: near, startedAt: near };
   assert.strictEqual(EMC.isResumable(cp2, 7, near + 5000), true);
   assert.strictEqual(EMC.isResumable(cp2, 7, near + 60000), false, '跨结算点');
 
-  // 恰好 10:00 开始：下一个结算点是次日，不应立即失效
-  const at = Date.UTC(2026, 11, 14, 10, 0, 0);
+  // 恰好 11:00 开始：下一个结算点是次日，不应立即失效
+  const at = Date.UTC(2026, 11, 14, 11, 0, 0);
   const cp3 = { ...cp, now: at, startedAt: at };
   assert.strictEqual(EMC.isResumable(cp3, 7, at + 60000), true);
   console.log('✓ 断点有效期');
@@ -114,11 +114,11 @@ function buildFixture() {
   ];
 
   const players = {
-    mayor_good: { name: 'Mayor_Good', timestamps: { lastOnline: now - INACTIVE + 2 * DAY }, status: {} },
-    other_good: { name: 'Other_Good', timestamps: { lastOnline: now - DAY }, status: {} },
-    mayor_mayorlast: { name: 'Mayor_MayorLast', timestamps: { lastOnline: now - INACTIVE + 3 * DAY }, status: {} },
-    mayor_far: { name: 'Mayor_Far', timestamps: { lastOnline: now - INACTIVE + 20 * DAY }, status: {} },
-    other_far: { name: 'Other_Far', timestamps: { lastOnline: now - DAY }, status: {} }
+    mayor_good: { name: 'Mayor_Good', timestamps: { lastOnline: now - INACTIVE + 2 * DAY, joinedTownAt: now - 30 * DAY }, status: {} },
+    other_good: { name: 'Other_Good', timestamps: { lastOnline: now - DAY, joinedTownAt: now - 2 * DAY }, status: {} },
+    mayor_mayorlast: { name: 'Mayor_MayorLast', timestamps: { lastOnline: now - INACTIVE + 3 * DAY, joinedTownAt: null }, status: {} },
+    mayor_far: { name: 'Mayor_Far', timestamps: { lastOnline: now - INACTIVE + 20 * DAY, joinedTownAt: now - 50 * DAY }, status: {} },
+    other_far: { name: 'Other_Far', timestamps: { lastOnline: now - DAY, joinedTownAt: now - 10 * DAY }, status: {} }
   };
 
   return { towns, players };
@@ -163,6 +163,19 @@ function buildFixture() {
   assert.strictEqual(d.spawn.x, 1.7);
   assert.strictEqual(res.rows[0].other_active, 1);
   assert.ok(res.details['u5'], 'MayorLast 也应有详情');
+
+  const otherGood = d.residents.find(r => r.name === 'Other_Good');
+  assert.ok(otherGood, 'Good 应有 Other_Good');
+  assert.strictEqual(otherGood.joined_town_at, players.other_good.timestamps.joinedTownAt);
+  assert.strictEqual(otherGood.joined_town_cn, EMC.fmtCN(players.other_good.timestamps.joinedTownAt));
+  assert.ok(!('mayor_joined_town_cn' in d), '继任时间线不再输出市长加入城镇字段');
+  const mayorGood = d.residents.find(r => r.name === 'Mayor_Good');
+  assert.strictEqual(mayorGood.joined_town_at, players.mayor_good.timestamps.joinedTownAt,
+    '市长在居民表里的加入时间');
+
+  const onlyMayor = res.details['u5'].residents[0];
+  assert.strictEqual(onlyMayor.joined_town_at, null, '缺失 joinedTownAt 输出 null');
+  assert.strictEqual(onlyMayor.joined_town_cn, '无数据');
   console.log('✓ 全流程（含筛选、窗口、继任判定、详情）');
 })()
   .then(testTransientAuth)

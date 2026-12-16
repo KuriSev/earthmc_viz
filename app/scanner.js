@@ -19,7 +19,9 @@
   var API = 'https://api.earthmc.net/v4';
   var DAY = 86400000;
   var INACTIVE = 42 * DAY;
-  var BOUNDARY_UTC_HOUR = 10;
+  // 每日结算点：当前为冬令时值 UTC 11:00 = UTC+8 19:00。
+  // 11 月夏令时结束后官方把「新的一天」推后 1 小时；次年夏令时开始若恢复 18:00，需改回 10。
+  var BOUNDARY_UTC_HOUR = 11;
   var TOWN_BATCH = 100;
   var PLAYER_BATCH = 50;
   var CONCURRENCY = 4;
@@ -61,7 +63,7 @@
 
   function lower(s) { return (s == null ? '' : String(s)).toLowerCase(); }
 
-  /** UTC 10:00 之后的第一个每日结算点（毫秒） */
+  /** UTC 11:00（UTC+8 19:00）的每日结算点；正好整点返回自身 */
   function nextDayBoundary(ms) {
     var d = new Date(ms);
     var b = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(),
@@ -215,13 +217,19 @@
       (t.residents || []).forEach(function (r) {
         var name = r.name || '';
         var p = playerByName[lower(name)] || {};
-        var lo = (p.timestamps || {}).lastOnline;
+        var ts = p.timestamps || {};
+        var lo = ts.lastOnline;
         lo = lo ? Number(lo) : null;
+        var jt = ts.joinedTownAt;
+        jt = jt ? Number(jt) : null;
+        if (jt != null && !isFinite(jt)) jt = null;
         if (lo) lastOnline[lower(name)] = lo;
         resList.push({
           name: name,
           is_mayor: lower(name) === lower(mayorName),
           online: !!(p.status || {}).isOnline,
+          joined_town_at: jt,
+          joined_town_cn: jt ? fmtCN(jt) : '无数据',
           last_online: lo,
           last_online_cn: lo ? fmtCN(lo) : '无数据'
         });

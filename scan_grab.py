@@ -9,7 +9,7 @@
 因此「无议员 + 开放 + 非废墟」时，卡在结算前加入并保持活跃的人可以接手城镇。
 
 时间口径：失活时刻 = 市长 lastOnline + 42 天；继任发生在其后第一个每日结算点
-（UTC 10:00 = UTC+8 18:00）。只统计失活时刻落在「现在 -1 天 ~ 现在 +N 天」的城镇：
+（UTC 11:00 = UTC+8 19:00）。只统计失活时刻落在「现在 -1 天 ~ 现在 +N 天」的城镇：
 刚过结算点的保留 1 天宽限，更早仍挂在原市长名下的通常是 Premium 市长，不算可抢。
 
 用法：
@@ -34,7 +34,9 @@ BATCH = 50
 WORKERS = 6
 RATE_PER_SEC = 2.4          # 官方上限 180 请求/分钟，留余量
 INACTIVE_MS = 42 * 86400 * 1000
-BOUNDARY_HOUR_UTC = 10
+# 每日结算点：当前为冬令时值 UTC 11:00 = UTC+8 19:00（11 月夏令时结束后由 18:00 推后 1 小时）。
+# 次年夏令时开始若恢复 18:00，改回 10，并同步 app/scanner.js / 测试 / 文档。
+BOUNDARY_HOUR_UTC = 11
 DAY_MS = 86400 * 1000
 TRANSIENT_401 = "no api key specified"
 
@@ -229,14 +231,19 @@ def scan(api: Api, days: int, dry_run: bool = False) -> dict:
         for r in t.get("residents") or []:
             name = r.get("name") or ""
             p = r_by_name.get(name.lower()) or {}
-            lo = ((p.get("timestamps") or {}).get("lastOnline"))
+            ts = p.get("timestamps") or {}
+            lo = ts.get("lastOnline")
             lo = int(lo) if lo else None
+            jt = ts.get("joinedTownAt")
+            jt = int(jt) if jt else None
             if lo:
                 last_online[name.lower()] = lo
             res_list.append({
                 "name": name,
                 "is_mayor": name.lower() == mayor_name.lower(),
                 "online": bool((p.get("status") or {}).get("isOnline")),
+                "joined_town_at": jt,
+                "joined_town_cn": fmt_cn(jt) if jt else "无数据",
                 "last_online": lo,
                 "last_online_cn": fmt_cn(lo) if lo else "无数据",
             })
@@ -609,7 +616,8 @@ function openModal(id) {
   const disc = d.discord ? '<span class="off2">Discord: ' + esc(d.discord) + '</span>' : '';
 
   const res = (d.residents || []).map(r =>
-    '<tr><td>' + esc(r.name) + (r.is_mayor ? '<span class="mini">市长</span>' : '') + '</td>' +
+    '<tr><td><div>' + esc(r.name) + (r.is_mayor ? '<span class="mini">市长</span>' : '') + '</div>' +
+    '<div class="joined">加入城镇 ' + esc(r.joined_town_cn || '无数据') + '</div></td>' +
     '<td class="mono">' + esc(r.last_online_cn) + '</td>' +
     '<td>' + (r.online ? '<span class="on">● 在线</span>' : '<span class="off2">离线</span>') + '</td></tr>'
   ).join('');

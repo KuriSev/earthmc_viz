@@ -289,6 +289,8 @@
  table.res td{padding:7px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
  table.res tr:last-child td{border-bottom:none}
  table.res td:first-child{padding-left:0}
+ .joined{font-size:10.5px;color:var(--faint);margin-top:2px;font-family:var(--mono);
+   font-variant-numeric:tabular-nums;line-height:1.35;white-space:normal}
  .mini{font-size:10px;color:var(--gold);border:1px solid rgba(245,178,61,.45);
    border-radius:4px;padding:0 4px;margin-left:5px;font-family:var(--sans)}
  .on{color:var(--jade);font-size:11.5px}
@@ -594,6 +596,35 @@
     return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) - 8 * 3600000 : 0;
   }
 
+  /**
+   * 每日结算点已从 UTC+8 18:00 改为 19:00（UTC 11:00）。
+   * 旧缓存里的 transfer_at / transfer_cn / days_left 是按旧结算点算的，渲染时按当前规则重算，
+   * 这样升级后打开旧扫描也统一显示 19:00，不需要先重新扫描。
+   */
+  function refreshTransferTimes(res) {
+    var now = Number(res && res.now);
+    if (!now || !isFinite(now)) return;
+    var byId = {};
+    (res.rows || []).forEach(function (r) {
+      var lo = mloMs(r);
+      if (!lo) return;
+      var expiry = lo + EMC.INACTIVE;
+      var transfer = EMC.nextDayBoundary(Math.max(expiry, now));
+      r.transfer_at = transfer;
+      r.transfer_cn = fmtCN(transfer);
+      r.days_left = Math.max(0, Math.floor((transfer - now) / EMC.DAY));
+      byId[r.id] = r;
+    });
+    Object.keys(res.details || {}).forEach(function (id) {
+      var d = res.details[id];
+      var row = byId[id];
+      if (d && row) {
+        d.transfer_cn = row.transfer_cn;
+        d.days_left = row.days_left;
+      }
+    });
+  }
+
   function fmtGold(v) {
     if (v == null) return '—';
     var n = Number(v);
@@ -761,6 +792,7 @@
   }
 
   function renderResult(res, fromCache) {
+    refreshTransferTimes(res);
     state.rows = res.rows || [];
     state.details = res.details || {};
     resetFilters();
@@ -854,7 +886,8 @@
     var disc = d.discord ? '<span class="off2">Discord: ' + esc(d.discord) + '</span>' : '';
 
     var res = (d.residents || []).map(function (r) {
-      return '<tr><td>' + esc(r.name) + (r.is_mayor ? '<span class="mini">市长</span>' : '') + '</td>' +
+      return '<tr><td><div>' + esc(r.name) + (r.is_mayor ? '<span class="mini">市长</span>' : '') + '</div>' +
+        '<div class="joined">加入城镇 ' + esc(r.joined_town_cn || '无数据') + '</div></td>' +
         '<td class="mono">' + esc(r.last_online_cn) + '</td>' +
         '<td>' + (r.online ? '<span class="on">● 在线</span>' : '<span class="off2">离线</span>') + '</td></tr>';
     }).join('');
