@@ -326,7 +326,7 @@
     var now = resume ? Number(resume.now) : Date.now();
     var startedAt = resume ? Number(resume.startedAt || resume.now) : now;
     var scanId = resume ? String(resume.scanId) : String(now);
-    var ids = resume ? resume.ids.slice() : null;
+    var ids = resume ? resume.ids.slice() : (opts.townIds ? opts.townIds.slice() : null);
     var pre = (resume && resume.batches) || {};
     var checkpointOn = !!checkpoint;
 
@@ -370,6 +370,7 @@
           if (i >= batches.length) return;
           if (skip[i]) continue;
           var data = await req('POST', path, { query: batches[i] });
+          if (opts.townIds && !Array.isArray(data)) throw new Error('城镇或玩家数据格式错误');
           if (Array.isArray(data)) {
             out.push.apply(out, data);
             await saveBatch(stage, i, data);
@@ -436,8 +437,24 @@
       completed_at: finishedAt,
       checkpoint_id: scanId
     };
+    if (opts.townIds) {
+      var needsResidents = new Set(near.map(function (item) { return item.town.uuid; }));
+      result.unverified_ids = cand.filter(function (town) {
+        var mayor = pByName[lower((town.mayor || {}).name)];
+        return !mayor || !mayor.timestamps || !Number(mayor.timestamps.lastOnline) ||
+          (needsResidents.has(town.uuid) && (town.residents || []).length && !built.details[town.uuid]);
+      }).map(function (town) { return town.uuid; });
+    }
     if (resumedAt) result.resumed_at = resumedAt;
     return result;
+  }
+
+  async function testConnection(key, signal) {
+    var req = makeClient(key, new Limiter(RATE_PER_SEC), signal, function () {
+      throw new Error('官方 API 正在限流，请稍后再试。');
+    });
+    var index = await req('GET', '/towns');
+    if (!Array.isArray(index)) throw new Error('官方 API 返回的数据格式异常。');
   }
 
   var EMC = {
@@ -452,6 +469,7 @@
     candidateTowns: candidateTowns,
     nearTowns: nearTowns,
     buildResults: buildResults,
+    testConnection: testConnection,
     scan: scan
   };
 

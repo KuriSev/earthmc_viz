@@ -13,18 +13,29 @@
    --fg:#e9edf5;--dim:#8b96ab;--faint:#606b7e;
    --ember:#ff6a4d;--gold:#f5b23d;--jade:#41cfa0;--blue:#6fb0ff;
    --grid:rgba(255,255,255,.022);
+   --hover-line:#3a485d;--town-shadow:rgba(0,0,0,.24);--sheet-shadow:rgba(0,0,0,.45);
    --radius:12px;
    --mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;
    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
  }
- @media(prefers-color-scheme:light){
-   :root{
+ :root[data-theme="light"] {
      color-scheme:light;
      --bg:#f4f6fa;--surface:#fff;--surface2:#f7f9fc;
      --line:#e1e6ef;--line2:#eaeef5;
      --fg:#101724;--dim:#5b6678;--faint:#8a94a6;
      --ember:#d8432a;--gold:#b45309;--jade:#0f8a63;--blue:#1f6fe0;
      --grid:rgba(16,23,36,.035);
+     --hover-line:#c8d2e4;--town-shadow:rgba(16,24,40,.08);--sheet-shadow:rgba(16,24,40,.18);
+ }
+ @media(prefers-color-scheme:light){
+   :root:not([data-theme]){
+     color-scheme:light;
+     --bg:#f4f6fa;--surface:#fff;--surface2:#f7f9fc;
+     --line:#e1e6ef;--line2:#eaeef5;
+     --fg:#101724;--dim:#5b6678;--faint:#8a94a6;
+     --ember:#d8432a;--gold:#b45309;--jade:#0f8a63;--blue:#1f6fe0;
+     --grid:rgba(16,23,36,.035);
+     --hover-line:#c8d2e4;--town-shadow:rgba(16,24,40,.08);--sheet-shadow:rgba(16,24,40,.18);
    }
  }
  *{box-sizing:border-box}
@@ -55,8 +66,7 @@
  .btn{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--fg);
    border-radius:9px;padding:8px 13px;font:inherit;font-size:13px;font-weight:600;
    cursor:pointer;transition:background .15s,border-color .15s,transform .1s}
- .btn:hover{border-color:#3a485d;background:var(--surface2)}
- @media(prefers-color-scheme:light){.btn:hover{border-color:#c8d2e4}}
+ .btn:hover{border-color:var(--hover-line);background:var(--surface2)}
  .btn:active{transform:translateY(1px)}
  .btn:disabled{opacity:.45;cursor:default}
  .btn.primary{background:var(--fg);color:var(--bg);border-color:var(--fg)}
@@ -111,9 +121,11 @@
  .prog-top{display:flex;align-items:center;justify-content:space-between;gap:10px;
    font-size:12.5px;color:var(--dim);margin-bottom:9px}
  .prog-top .btn{padding:4px 9px;font-size:12px}
+ .prog-status span{display:block}
+ .prog-status span[hidden]{display:none}
  .bar{height:5px;border-radius:999px;background:var(--line2);overflow:hidden;position:relative}
  .bar i{display:block;height:100%;width:0;border-radius:inherit;background:var(--blue);
-   transition:width .25s ease}
+   position:relative;overflow:hidden;transition:width .25s ease}
  .bar i::after{content:"";position:absolute;inset:0;background:
    linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent);
    transform:translateX(-100%);animation:sweep 1.6s ease-in-out infinite}
@@ -133,7 +145,8 @@
    color:var(--dim);font-size:20px;line-height:1;cursor:pointer}
  .side-x:hover{color:var(--fg);border-color:#3a485d}
 
- .searchbox{position:relative;display:block;margin-bottom:16px}
+ .searchrow{display:flex;align-items:center;gap:8px;flex:0 0 100%}
+ .searchbox{position:relative;flex:1;min-width:0}
  .searchbox input{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--line);
    border-radius:8px;padding:9px 30px 9px 10px;font:inherit;font-size:13px;min-width:0}
  .searchbox input::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
@@ -174,7 +187,7 @@
 
  /* ── 主区工具条 ── */
  .main{min-width:0}
- .mainbar{display:flex;align-items:center;gap:12px;margin:0 0 12px;min-height:34px}
+ .mainbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;min-height:34px}
  .mainbar .count{flex:1 1 auto;min-width:0;font-family:var(--mono);font-size:11.5px;
    color:var(--faint);font-variant-numeric:tabular-nums;white-space:nowrap;
    overflow:hidden;text-overflow:ellipsis}
@@ -189,16 +202,14 @@
  /* ── 卡片列表 ── */
  .list{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:10px}
  .town{appearance:none;display:block;width:100%;text-align:left;color:inherit;font:inherit;
-   background:linear-gradient(180deg,var(--surface),var(--surface2));
-   border:1px solid var(--line);border-radius:var(--radius);padding:14px 15px 12px;
+   background:var(--surface);
+   border:1px solid var(--line);border-radius:var(--radius);padding:11px 13px 10px;
    cursor:pointer;position:relative;
    transition:border-color .16s,transform .16s,box-shadow .16s;
    animation:rise .34s cubic-bezier(.2,.7,.3,1) both;
    animation-delay:min(calc(var(--i) * 34ms),260ms)}
- .town:hover{border-color:#3a485d;transform:translateY(-1px);
-   box-shadow:0 10px 26px rgba(0,0,0,.24)}
- @media(prefers-color-scheme:light){.town:hover{border-color:#c8d2e4;
-   box-shadow:0 10px 26px rgba(16,24,40,.08)}}
+ .town:hover{border-color:var(--hover-line);transform:translateY(-1px);
+   box-shadow:0 10px 26px var(--town-shadow)}
  .town:active{transform:none}
  .town:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
  @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -213,7 +224,7 @@
  .town-meta .sep{margin:0 6px;color:var(--faint)}
  .town-meta .none{color:var(--faint)}
 
- .days{flex:0 0 auto;text-align:right;line-height:1;font-family:var(--mono)}
+ .days{flex:0 0 64px;text-align:right;line-height:1;font-family:var(--mono)}
  .days .lbl{display:block;font-family:var(--sans);font-size:10px;color:var(--faint);
    letter-spacing:.08em;margin-bottom:4px}
  .days b{font-size:29px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
@@ -225,14 +236,13 @@
  .badges{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
  .badges .tag{font-size:10.5px;padding:1px 7px;line-height:1.65}
 
- .facts{display:grid;grid-template-columns:1fr 1fr auto;column-gap:14px;margin-top:12px;
-   padding-top:11px;border-top:1px solid var(--line2)}
- .fact{display:flex;flex-direction:column;gap:2px;min-width:0}
+ .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px;margin-top:8px;
+   padding:9px 8px 2px;border-top:1px solid var(--line2)}
+ .fact{display:flex;flex-direction:column;gap:2px;min-width:0;text-align:center}
  .fact .k{font-size:10px;color:var(--faint);letter-spacing:.04em}
  .fact .v{font-family:var(--mono);font-size:12px;color:var(--fg);
    font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .fact.bank .v{font-size:13px;font-weight:700}
- .fact:last-child{text-align:right}
 
  /* ── 空状态 ── */
  .empty{border:1px dashed var(--line);border-radius:var(--radius);
@@ -250,8 +260,7 @@
  .sheet{position:relative;width:min(660px,100%);max-height:88vh;overflow:auto;
    overscroll-behavior:contain;background:var(--surface);border:1px solid var(--line);
    border-radius:16px;padding:22px 22px 18px;
-   box-shadow:0 30px 80px rgba(0,0,0,.45)}
- @media(prefers-color-scheme:light){.sheet{box-shadow:0 30px 80px rgba(16,24,40,.18)}}
+   box-shadow:0 30px 80px var(--sheet-shadow)}
  .sheet-x{position:absolute;top:10px;right:12px;appearance:none;border:0;background:none;
    color:var(--faint);font-size:24px;line-height:1;cursor:pointer;padding:2px 4px}
  .sheet-x:hover{color:var(--fg)}
@@ -317,7 +326,7 @@
      transform:translateX(-102%);visibility:hidden;
      transition:transform .22s ease,visibility .22s}
    .side.open{transform:none;visibility:visible}
-   .side-head,.searchbox,.fsec,.side-foot{flex:0 0 auto}
+   .side-head,.fsec,.side-foot{flex:0 0 auto}
    .side-foot{margin-top:auto}
    .side-x{display:flex}
    .side-apply{display:block;width:100%;margin-top:8px;padding:10px}
@@ -345,6 +354,20 @@
    .side{transition:none}
    *{transition:none !important}
  }
+ .workspace{min-width:0}
+ .workspace-overlay{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.45)}
+ .workspace-nav{position:fixed;inset:0 auto 0 0;z-index:71;width:min(250px,80vw);
+   display:flex;flex-direction:column;gap:6px;padding:18px;background:var(--surface);
+   border-right:1px solid var(--line);overflow:auto;animation:nav-slide .16s ease-out}
+ .workspace-nav .btn{text-align:left}
+ @keyframes nav-slide{from{transform:translateX(-100%)}}
+ @media(prefers-reduced-motion:reduce){.workspace-nav{animation:none}}
+ .workspace-nav [aria-current="page"]{background:var(--surface2);color:var(--fg)}
+ .favorite-entry{display:grid;gap:6px;margin-bottom:12px}
+ .favorite-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .favorite-actions small{color:var(--dim);margin-right:auto}
+ .favorite-tools{margin:12px 0}
+ .favorite-summary{padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
 </style>
 </head>
 <body>
@@ -354,31 +377,17 @@
     <div>
       <p class="eyebrow">EarthMC · 城镇扫描</p>
       <h1>可抢城镇</h1>
-      <p class="sub" id="sub">填 API Key 后扫描全服城镇，找出市长即将失活的镇。</p>
+      <p class="sub" id="sub">在设置中填写 API Key 后，即可扫描全服城镇。</p>
     </div>
     <div class="top-actions">
+      <button type="button" class="btn ghost" id="workspaceToggle" aria-expanded="false" aria-controls="workspaceNav">菜单</button>
       <button class="btn" id="rescan" hidden>重新扫描</button>
-      <details class="menu" id="menu">
-        <summary class="icon-btn" aria-label="更多操作" title="更多操作">⋯</summary>
-        <div class="menu-panel">
-          <button id="export">导出备份</button>
-          <button id="import">导入备份</button>
-          <button id="changekey">更换 Key</button>
-          <button id="forget">清除 Key</button>
-        </div>
-      </details>
       <input type="file" id="importFile" accept=".json,application/json" hidden>
     </div>
   </header>
 
   <section class="gate" id="gate">
-    <label class="field">
-      <span class="field-label">EarthMC API Key</span>
-      <input id="key" type="password" placeholder="游戏内输入 /api key create 生成"
-             autocomplete="off" spellcheck="false">
-    </label>
     <div class="gate-row">
-      <label class="check"><input type="checkbox" id="remember" checked> 记住 Key（只存本机）</label>
       <label class="field inline">窗口
         <select id="days">
           <option value="3">3 天</option>
@@ -389,7 +398,6 @@
       </label>
       <button class="btn primary" id="start" style="margin-left:auto">扫描全服</button>
     </div>
-    <p class="hint" id="keyhint"></p>
   </section>
 
   <div class="alert" id="err" hidden></div>
@@ -404,22 +412,28 @@
 
   <section class="prog" id="prog" hidden>
     <div class="prog-top">
-      <span id="ptext">准备中…</span>
+      <div class="prog-status">
+        <span id="ptext">准备中…</span>
+        <span id="pretry" hidden></span>
+      </div>
       <button class="btn ghost" id="cancel">取消</button>
     </div>
     <div class="bar"><i id="pfill"></i></div>
   </section>
 
+  <div class="workspace">
+    <div class="workspace-overlay" id="workspaceOverlay" hidden></div>
+    <nav class="workspace-nav" id="workspaceNav" aria-label="页面" hidden>
+      <button type="button" class="btn ghost" id="navScan" aria-controls="layout" aria-current="page">可抢城镇</button>
+      <button type="button" class="btn ghost" id="navFavorites" aria-controls="favorites">收藏</button>
+      <button type="button" class="btn ghost" id="navSettings" aria-controls="settings">设置</button>
+    </nav>
+    <div>
   <div class="layout no-side" id="layout">
     <aside class="side" id="filters" aria-label="筛选" hidden>
       <div class="side-head">
         <span class="side-title">筛选</span>
         <button type="button" class="side-x" id="sideclose" aria-label="关闭筛选">×</button>
-      </div>
-      <div class="searchbox">
-        <input id="q" type="search" placeholder="搜索城镇、国家或市长"
-               autocomplete="off" spellcheck="false" aria-label="搜索城镇、国家或市长">
-        <button type="button" class="qclear" id="qclear" aria-label="清除搜索" hidden>×</button>
       </div>
       <div class="fsec">
         <h3>时间</h3>
@@ -438,8 +452,15 @@
 
     <main class="main">
       <div class="mainbar" id="mainbar" hidden>
-        <button type="button" class="btn ghost filterbtn" id="filterbtn"
-                aria-expanded="false" aria-controls="filters">筛选<span class="fcount" id="fcount" hidden>0</span></button>
+        <div class="searchrow">
+          <div class="searchbox">
+            <input id="q" type="search" placeholder="搜索城镇、国家或市长"
+                   autocomplete="off" spellcheck="false" aria-label="搜索城镇、国家或市长">
+            <button type="button" class="qclear" id="qclear" aria-label="清除搜索" hidden>×</button>
+          </div>
+          <button type="button" class="btn ghost filterbtn" id="filterbtn"
+                  aria-expanded="false" aria-controls="filters">筛选<span class="fcount" id="fcount" hidden>0</span></button>
+        </div>
         <span class="count" id="count" aria-live="polite"></span>
         <label class="sort"><span>排序</span>
           <select id="sortsel" aria-label="排序方式">
@@ -453,6 +474,53 @@
       <div class="list" id="list"></div>
       <div id="empty" hidden></div>
     </main>
+  </div>
+      <section id="favorites" hidden aria-labelledby="favoriteHeading">
+        <h2 id="favoriteHeading">收藏</h2>
+        <div class="favorite-actions favorite-tools">
+          <button type="button" class="btn" id="refreshFavorites">刷新全部</button>
+          <button type="button" class="btn ghost" id="removeInvalid">移除失效城镇</button>
+        </div>
+        <p class="sub" id="favoriteStatus" role="status"></p>
+        <div id="favoriteList"></div>
+      </section>
+      <section id="settings" hidden aria-labelledby="settingsHeading">
+        <h2 id="settingsHeading">设置</h2>
+        <div class="gate">
+    <label class="field">
+      <span class="field-label">EarthMC API Key</span>
+      <input id="key" type="password" placeholder="游戏内输入 /api key create 生成"
+             autocomplete="off" spellcheck="false">
+    </label>
+          <div class="gate-row">
+      <label class="check"><input type="checkbox" id="remember" checked> 记住 Key（只存本机）</label>
+            <button type="button" class="btn primary" id="saveKey">保存 Key</button>
+            <button type="button" class="btn" id="testConnection">测试连接</button>
+            <button type="button" class="btn ghost" id="forget">清除 Key</button>
+          </div>
+          <p class="hint" id="keyhint" role="status"></p>
+          <p class="hint" id="connectionStatus" role="status"></p>
+        </div>
+        <div class="gate">
+          <h3>显示偏好</h3>
+          <label class="field inline">主题
+            <select id="theme">
+              <option value="system">跟随系统</option>
+              <option value="light">浅色</option>
+              <option value="dark">深色</option>
+            </select>
+          </label>
+        </div>
+        <div class="gate">
+          <h3>数据备份</h3>
+          <p class="sub">备份包含扫描记录和收藏。</p>
+          <div class="gate-row">
+            <button type="button" class="btn" id="export">导出备份</button>
+            <button type="button" class="btn" id="import">导入备份</button>
+          </div>
+        </div>
+      </section>
+    </div>
   </div>
 
   <div class="fov" id="fov" hidden></div>
@@ -481,7 +549,7 @@
 
   var state = {
     rows: [], details: {}, controller: null, starting: false, runSeq: 0,
-    filter: 'all', sort: 'transfer_at',
+    filter: 'all', sort: 'transfer_at', hasScan: false,
     tags: EMC_TAGS.DEFAULT_IDS.slice(), q: ''
   };
 
@@ -539,10 +607,11 @@
     },
     async importAll(payload) {
       if (this.mode === 'idb') return EMCDB.importAll(this.db, payload);
+      if (!payload || payload.app !== 'earthmc_viz') throw new Error('不是有效的备份文件');
       var scans = (payload.scans || []).slice().sort(function (a, b) { return b.id - a.id; });
-      if (!scans.length) throw new Error('备份里没有扫描记录');
-      store.set('emc_result', JSON.stringify(scans[0]));
-      return { scans: 1, towns: 0 };
+      if (!scans.length && !favoriteMap(payload.favorites).size) throw new Error('备份里没有扫描记录或收藏');
+      if (scans.length) store.set('emc_result', JSON.stringify(scans[0]));
+      return { scans: scans.length ? 1 : 0, towns: 0 };
     },
     async count() {
       if (this.mode !== 'idb') return 1;
@@ -631,18 +700,20 @@
     if (!isFinite(n)) return '—';
     return n.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' G';
   }
-  function bankOf(r) {
+  function bankOf(r, details) {
+    details = details || state.details;
     var v = r.bank_balance;
-    if (v == null && state.details && state.details[r.id]) {
-      var s = state.details[r.id].stats;
+    if (v == null && details[r.id]) {
+      var s = details[r.id].stats;
       v = s ? s.balance : null;
     }
     return fmtGold(v);
   }
-  function councillorsOf(r) {
+  function councillorsOf(r, details) {
+    details = details || state.details;
     var v = r.councillors;
-    if (!v && state.details && state.details[r.id]) {
-      v = (state.details[r.id].ranks || {}).Councillor;
+    if (!v && details[r.id]) {
+      v = (details[r.id].ranks || {}).Councillor;
     }
     return v || [];
   }
@@ -650,15 +721,18 @@
   // ── 卡片 ───────────────────────────────
   var listEl = $('#list');
 
-  function card(r, i) {
+  function card(r, i, details) {
+    details = details || state.details;
     var left = Math.max(0, r.days_left || 0);
     var c = cls(left);
-    var cr = councillorsOf(r);
+    var cr = councillorsOf(r, details);
     var crText = cr.length ? esc(cr.join('、')) : '<span class="none">无</span>';
-    var badgeHtml = EMC_TAGS.badges(r, state.details).map(function (t) {
+    var badgeHtml = EMC_TAGS.badges(r, details).map(function (t) {
       return '<span class="tag ' + (t.tone || '') + '">' + esc(t.badge) + '</span>';
     }).join('');
-    var label = r.town + '，' + (r.nation || '无国家') + '，剩余 ' + left + ' 天';
+    var stats = (details[r.id] || {}).stats || {};
+    var territory = (stats.numTownBlocks ?? '?') + '/' + (stats.maxTownBlocks ?? '?');
+    var label = r.town + '，' + (r.nation || '无国家') + '，剩余 ' + left + ' 天，领地大小 ' + territory;
     return '<button type="button" class="town ' + c + '" data-id="' + escAttr(r.id) + '"' +
         ' style="--i:' + Math.min(i, 9) + '" aria-label="' + escAttr(label) + '">' +
       '<span class="town-head">' +
@@ -674,12 +748,14 @@
       '</span>' +
       (badgeHtml ? '<span class="badges">' + badgeHtml + '</span>' : '') +
       '<span class="facts">' +
-        '<span class="fact bank"><span class="k">银行</span>' +
-          '<span class="v">' + esc(bankOf(r)) + '</span></span>' +
         '<span class="fact"><span class="k">最后在线</span>' +
           '<span class="v">' + esc(shortCN(r.mayor_last_online)) + '</span></span>' +
         '<span class="fact"><span class="k">继任</span>' +
           '<span class="v">' + esc(shortCN(r.transfer_cn)) + '</span></span>' +
+        '<span class="fact bank"><span class="k">银行</span>' +
+          '<span class="v">' + esc(bankOf(r, details)) + '</span></span>' +
+        '<span class="fact"><span class="k">领地大小</span>' +
+          '<span class="v">' + esc(territory) + '</span></span>' +
       '</span>' +
     '</button>';
   }
@@ -768,7 +844,7 @@
       return timeMatch(r) && queryMatch(r) && tagMatch(r);
     });
     rows = sortRows(rows);
-    listEl.innerHTML = rows.map(card).join('');
+    listEl.innerHTML = rows.map(function (row, index) { return card(row, index); }).join('');
     drawFilters(c);
 
     var tail = filtersDirty() ? ' / ' + state.rows.length : '';
@@ -801,7 +877,8 @@
     $('#filters').hidden = !has;
     $('#mainbar').hidden = !has;
     $('#layout').classList.toggle('no-side', !has);
-    $('#rescan').hidden = false;
+    state.hasScan = true;
+    $('#rescan').hidden = !$('#settings').hidden || !$('#favorites').hidden;
     var when = fmtCN(res.now);
     var resumed = res.resumed_at && res.completed_at
       ? ' · 中断续扫，完成于 ' + fmtCN(res.completed_at) : '';
@@ -834,7 +911,7 @@
         '<p>用已保存的 Key 扫描一次，按剩余时间排出可以接手的镇。</p>' +
         '<button class="btn primary" id="fill">开始扫描</button></div>'
       : '<div class="empty"><h2>还没有扫描结果</h2>' +
-        '<p>在上方填入 API Key，扫描全服约 5900 个城镇，按剩余时间排出可以接手的镇。</p></div>';
+        '<p>在设置中填入 API Key，扫描全服城镇，按剩余时间排出可以接手的镇。</p></div>';
   }
 
   // ── 移动端抽屉 ─────────────────────────
@@ -846,7 +923,7 @@
     $('#fov').hidden = false;
     document.body.style.overflow = 'hidden';
     $('#filterbtn').setAttribute('aria-expanded', 'true');
-    setTimeout(function () { $('#q').focus(); }, 80);
+    $('#sideclose').focus();
   }
   function closeDrawer() {
     var f = $('#filters');
@@ -864,8 +941,8 @@
   // ── 详情 ───────────────────────────────
   var ov = $('#ov'), md = $('#md');
 
-  function openModal(id) {
-    var d = state.details[id];
+  function openModal(id, details) {
+    var d = (details || state.details)[id];
     if (!d) return;
     var st = d.status || {}, s = d.stats || {};
     var tags = [];
@@ -932,6 +1009,23 @@
       '<table class="res"><tbody>' + res + '</tbody></table>' +
       board +
       '<div class="links">' + map + wiki + disc + '</div>';
+    var favoriteButton = document.createElement('button');
+    favoriteButton.type = 'button';
+    favoriteButton.className = 'btn';
+    function updateFavoriteButton() {
+      favoriteButton.textContent = favorites.has(id) ? '取消收藏' : '收藏城镇';
+    }
+    updateFavoriteButton();
+    favoriteButton.onclick = function () {
+      var next = new Map(favorites);
+      if (next.has(id)) next.delete(id);
+      else {
+        var row = state.rows.find(function (entry) { return entry.id === id; });
+        next.set(id, { id: id, name: row ? row.town : (d.name || id), row: row, detail: d });
+      }
+      if (saveFavorites(next)) updateFavoriteButton();
+    };
+    md.prepend(favoriteButton);
     ov.hidden = false;
     document.body.style.overflow = 'hidden';
   }
@@ -940,6 +1034,186 @@
     md.innerHTML = '';
     document.body.style.overflow = '';
   }
+
+  // ── 收藏 ──────────────────────────────
+  function favoriteMap(entries) {
+    return new Map((Array.isArray(entries) ? entries : []).filter(function (entry) {
+      return entry && typeof entry.id === 'string' && typeof entry.name === 'string';
+    }).map(function (entry) { return [entry.id, entry]; }));
+  }
+
+  var favorites;
+  try { favorites = favoriteMap(JSON.parse(store.get('emc_favorites'))); }
+  catch (e) { favorites = new Map(); }
+  var refreshingFavorites = false;
+
+  function saveFavorites(next) {
+    try {
+      localStorage.setItem('emc_favorites', JSON.stringify(Array.from(next.values())));
+      favorites = next;
+      paintFavorites();
+      return true;
+    } catch (e) {
+      setErr('无法保存收藏，请检查本地存储。');
+      return false;
+    }
+  }
+
+  function invalidFavorite(entry) {
+    return entry.status === 'invalid' && entry.days === Number($('#days').value);
+  }
+
+  function paintFavorites() {
+    $('#refreshFavorites').disabled = refreshingFavorites || !favorites.size;
+    $('#removeInvalid').disabled = refreshingFavorites || !Array.from(favorites.values()).some(invalidFavorite);
+    $('#favoriteList').innerHTML = Array.from(favorites.values()).map(function (entry, index) {
+      var details = { [entry.id]: entry.detail };
+      var label = invalidFavorite(entry) ? '已失效' :
+        entry.status === 'unknown' ? '无法确认' :
+        entry.status === 'valid' && entry.days === Number($('#days').value) ? '符合可抢条件' : '待刷新';
+      var content = entry.row && entry.detail && label !== '已失效'
+        ? card(entry.row, index, details)
+        : '<div class="favorite-summary">' + esc(entry.name) + '</div>';
+      return '<div class="favorite-entry" data-favorite="' + escAttr(entry.id) + '">' + content +
+        '<div class="favorite-actions"><small>' + label +
+        (entry.checkedAt && entry.days === Number($('#days').value) ? ' · ' + fmtCN(entry.checkedAt) : '') + '</small>' +
+        '<button type="button" class="btn ghost" data-action="refresh"' +
+        (refreshingFavorites ? ' disabled' : '') + '>刷新</button>' +
+        '<button type="button" class="btn ghost" data-action="remove">移除</button></div></div>';
+    }).join('') || '<p class="sub">还没有收藏。打开城镇详情即可收藏。</p>';
+  }
+
+  var workspaceToggle = $('#workspaceToggle');
+  var workspaceNav = $('#workspaceNav');
+  var workspaceOverlay = $('#workspaceOverlay');
+
+  function setWorkspaceMenu(open) {
+    if (open) closeDrawer();
+    workspaceNav.hidden = !open;
+    workspaceOverlay.hidden = !open;
+    workspaceToggle.setAttribute('aria-expanded', String(open));
+    if (open) {
+      workspaceNav.querySelector('[aria-current="page"]').focus();
+    } else if (workspaceNav.contains(document.activeElement) || document.activeElement === document.body) {
+      workspaceToggle.focus();
+    }
+  }
+
+  workspaceToggle.onclick = function () { setWorkspaceMenu(workspaceNav.hidden); };
+  workspaceOverlay.onclick = function () { setWorkspaceMenu(false); };
+  workspaceNav.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      setWorkspaceMenu(false);
+    } else if (event.key === 'Tab') {
+      var items = workspaceNav.querySelectorAll('button');
+      var edge = event.shiftKey ? items[0] : items[items.length - 1];
+      if (document.activeElement === edge) {
+        event.preventDefault();
+        (event.shiftKey ? items[items.length - 1] : items[0]).focus();
+      }
+    }
+  });
+
+  function showPage(page) {
+    if (!workspaceNav.hidden) setWorkspaceMenu(false);
+    closeDrawer();
+    var pages = { layout: '#navScan', favorites: '#navFavorites', settings: '#navSettings' };
+    Object.keys(pages).forEach(function (id) {
+      $('#' + id).hidden = id !== page;
+      $(pages[id]).setAttribute('aria-current', id === page ? 'page' : 'false');
+    });
+    $('#gate').hidden = page !== 'layout';
+    $('#rescan').hidden = page !== 'layout' || !state.hasScan;
+    if (page === 'favorites') paintFavorites();
+  }
+
+  function openKeySettings() {
+    showPage('settings');
+    $('#key').focus();
+  }
+
+  async function refreshFavorites(ids) {
+    if (!ids.length || refreshingFavorites) return;
+    if (state.controller || state.starting) {
+      $('#favoriteStatus').textContent = '请等全服扫描结束后再刷新收藏。';
+      return;
+    }
+    var key = ($('#key').value || '').trim();
+    if (!key) {
+      setErr('请先填写 API Key。');
+      openKeySettings();
+      return;
+    }
+    resetConnectionTest();
+    var days = Number($('#days').value) || 7;
+    var requested = new Map(ids.map(function (id) { return [id, favorites.get(id)]; }));
+    refreshingFavorites = true;
+    $('#days').disabled = true;
+    $('#favoriteStatus').textContent = '正在刷新收藏…';
+    paintFavorites();
+    try {
+      var result = await EMC.scan({
+        key: key, days: days, townIds: ids,
+        onRetry: function (seconds) {
+          $('#favoriteStatus').textContent = '触发限流，等待 ' + seconds + ' 秒后重试…';
+        }
+      });
+      var rows = new Map(result.rows.map(function (row) { return [row.id, row]; }));
+      var unknown = new Set(result.unverified_ids);
+      var next = new Map(favorites);
+      requested.forEach(function (entry, id) {
+        if (favorites.get(id) !== entry) return;
+        var row = rows.get(id);
+        next.set(id, Object.assign({}, entry, {
+          name: row ? row.town : entry.name, row: row || entry.row,
+          detail: row ? result.details[id] : entry.detail,
+          status: row ? 'valid' : unknown.has(id) ? 'unknown' : 'invalid',
+          days: days, checkedAt: result.now
+        }));
+      });
+      $('#favoriteStatus').textContent = saveFavorites(next) ? '收藏刷新完成。' : '刷新结果未保存。';
+    } catch (e) {
+      var next = new Map(favorites);
+      requested.forEach(function (entry, id) {
+        if (favorites.get(id) === entry) next.set(id, Object.assign({}, entry, {
+          status: 'unknown', days: days, checkedAt: Date.now()
+        }));
+      });
+      saveFavorites(next);
+      $('#favoriteStatus').textContent = '刷新失败，无法确认可抢状态。';
+    } finally {
+      refreshingFavorites = false;
+      $('#days').disabled = false;
+      paintFavorites();
+    }
+  }
+
+  $('#navScan').onclick = function () { showPage('layout'); };
+  $('#navFavorites').onclick = function () { showPage('favorites'); };
+  $('#navSettings').onclick = function () { showPage('settings'); };
+  $('#days').addEventListener('change', paintFavorites);
+  $('#refreshFavorites').onclick = function () { refreshFavorites(Array.from(favorites.keys())); };
+  $('#removeInvalid').onclick = function () {
+    var next = new Map(favorites);
+    favorites.forEach(function (entry, id) { if (invalidFavorite(entry)) next.delete(id); });
+    var count = favorites.size - next.size;
+    if (count && window.confirm('移除 ' + count + ' 个失效城镇？')) saveFavorites(next);
+  };
+  $('#favoriteList').onclick = function (e) {
+    var wrapper = e.target.closest('[data-favorite]');
+    if (!wrapper) return;
+    var id = wrapper.dataset.favorite;
+    var entry = favorites.get(id);
+    if (!entry) return;
+    var action = e.target.closest('[data-action]');
+    if (action && action.dataset.action === 'refresh') refreshFavorites([id]);
+    else if (action && action.dataset.action === 'remove') {
+      var next = new Map(favorites);
+      next.delete(id);
+      saveFavorites(next);
+    } else if (e.target.closest('.town')) openModal(id, { [id]: entry.detail });
+  };
 
   // ── 事件：卡片 / 筛选 / 搜索 ─────────────
   listEl.addEventListener('click', function (e) {
@@ -1009,9 +1283,9 @@
 
   function stageText(p) {
     if (p.stage === 'index') return '拉取城镇索引…';
-    if (p.stage === 'towns') return '城镇详情 ' + p.done + '/' + p.total;
-    if (p.stage === 'mayors') return '市长数据 ' + p.done + '/' + p.total;
-    if (p.stage === 'residents') return '居民数据 ' + p.done + '/' + p.total;
+    if (p.stage === 'towns') return '城镇详情';
+    if (p.stage === 'mayors') return '市长数据';
+    if (p.stage === 'residents') return '居民数据';
     return '处理中…';
   }
 
@@ -1021,14 +1295,17 @@
   var STAGE_WEIGHT = { index: 0.02, towns: 0.53, mayors: 0.35, residents: 0.10 };
 
   function setProgress(p) {
-    $('#ptext').textContent = stageText(p);
     var at = STAGE_ORDER.indexOf(p.stage);
-    if (at < 0) return;
+    if (at < 0) {
+      $('#ptext').textContent = stageText(p);
+      return;
+    }
     var base = 0;
     for (var i = 0; i < at; i++) base += STAGE_WEIGHT[STAGE_ORDER[i]];
-    var frac = p.total ? Math.max(0, Math.min(1, p.done / p.total)) : 0;
-    var pct = (base + STAGE_WEIGHT[p.stage] * frac) * 100;
-    $('#pfill').style.width = pct.toFixed(1) + '%';
+    var frac = p.total ? Math.max(0, Math.min(1, p.done / p.total)) : 1;
+    var pct = ((base + STAGE_WEIGHT[p.stage] * frac) * 100).toFixed(1) + '%';
+    $('#ptext').textContent = stageText(p) + ' ' + pct;
+    $('#pfill').style.width = pct;
   }
 
   function resetProgressBar() {
@@ -1086,8 +1363,9 @@
 
   async function startScan(resume) {
     var key = ($('#key').value || '').trim();
-    if (!key) { setErr('请先填写 API Key。游戏内输入 /api key create 生成。'); $('#key').focus(); return; }
-    if (state.controller || state.starting) return;
+    if (!key) { setErr('请先填写 API Key。游戏内输入 /api key create 生成。'); openKeySettings(); return; }
+    if (state.controller || state.starting || refreshingFavorites) return;
+    resetConnectionTest();
     state.starting = true;
     var runSeq = ++state.runSeq;
     $('#start').disabled = true;
@@ -1121,6 +1399,16 @@
     $('#ptext').textContent = cp ? '继续上次扫描…' : '准备中…';
     var ctrl = new AbortController();
     state.controller = ctrl;
+    var retryUntil = 0;
+    var retryTimer;
+    var retryStatus = $('#pretry');
+
+    function updateRetryStatus() {
+      var remaining = Math.ceil((retryUntil - Date.now()) / 1000);
+      retryStatus.hidden = remaining <= 0;
+      retryStatus.textContent = remaining > 0 ? '部分请求触发限流，等待剩余 ' + remaining + ' 秒' : '';
+      if (remaining > 0) retryTimer = setTimeout(updateRetryStatus, 1000);
+    }
 
     try {
       var res = await EMC.scan({
@@ -1138,7 +1426,9 @@
         },
         onRetry: function (sec) {
           if (runSeq !== state.runSeq) return;
-          $('#ptext').textContent = '触发官方限流，等待 ' + sec + ' 秒…';
+          retryUntil = Math.max(retryUntil, Date.now() + sec * 1000);
+          clearTimeout(retryTimer);
+          updateRetryStatus();
         }
       });
       if ($('#remember').checked) store.set('emc_key', key);
@@ -1147,8 +1437,6 @@
       await Store.save(res);
       await Store.clearCheckpoint(res.checkpoint_id);
       $('#prog').hidden = true;
-      $('#key').value = $('#remember').checked ? $('#key').value : '';
-      $('#gate').hidden = !!$('#remember').checked;
       $('#resume').hidden = true;
       renderResult(res, false);
       updateFoot();
@@ -1168,6 +1456,9 @@
       }
       await refreshResume();
     } finally {
+      clearTimeout(retryTimer);
+      retryStatus.hidden = true;
+      retryStatus.textContent = '';
       $('#start').disabled = false;
       $('#rescan').disabled = false;
       $('#days').disabled = false;
@@ -1180,14 +1471,13 @@
   $('#start').onclick = function () { startScan(false); };
   $('#cancel').onclick = function () { if (state.controller) state.controller.abort(); };
   $('#rescan').onclick = function () {
-    if (!$('#key').value) { $('#gate').hidden = false; $('#key').focus(); return; }
+    if (!$('#key').value) { openKeySettings(); return; }
     startScan(false);
   };
   $('#resumeGo').onclick = function () {
     if (!($('#key').value || '').trim()) {
       setErr('继续上次扫描需要 API Key。');
-      $('#gate').hidden = false;
-      $('#key').focus();
+      openKeySettings();
       return;
     }
     startScan(true);
@@ -1200,16 +1490,82 @@
     store.set('emc_days', this.value);
     if (!state.controller && !state.starting) refreshResume();
   };
-  $('#changekey').onclick = function () {
-    $('#menu').open = false;
-    $('#gate').hidden = false;
-    $('#key').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setTimeout(function () { $('#key').focus(); }, 260);
+  var themeSelect = $('#theme');
+  var savedTheme = store.get('emc_theme');
+  themeSelect.value = savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'system';
+
+  function applyTheme() {
+    if (themeSelect.value === 'system') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.dataset.theme = themeSelect.value;
+  }
+
+  applyTheme();
+  themeSelect.onchange = function () {
+    applyTheme();
+    store.set('emc_theme', themeSelect.value);
+  };
+
+  var connectionTest = null;
+  function resetConnectionTest() {
+    if (connectionTest) connectionTest.abort();
+    $('#connectionStatus').textContent = '';
+  }
+
+  $('#key').addEventListener('input', resetConnectionTest);
+  $('#testConnection').onclick = async function () {
+    var status = $('#connectionStatus');
+    var key = $('#key').value.trim();
+    if (!key) {
+      status.textContent = '请先填写 API Key。';
+      $('#key').focus();
+      return;
+    }
+    if (state.starting || state.controller || refreshingFavorites) {
+      status.textContent = '请等当前扫描或刷新结束后再测试。';
+      return;
+    }
+    var controller = new AbortController();
+    connectionTest = controller;
+    this.disabled = true;
+    status.textContent = '正在测试连接…';
+    var timeout = setTimeout(function () {
+      controller.abort();
+      status.textContent = '连接测试超时，请稍后再试。';
+    }, 15000);
+    try {
+      await EMC.testConnection(key, controller.signal);
+      if (!controller.signal.aborted) status.textContent = '连接成功，API Key 可用。';
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        status.textContent = e.name === 'KeyError' ? 'API Key 无效或未获授权。' : '连接失败：' + e.message;
+      }
+    } finally {
+      clearTimeout(timeout);
+      connectionTest = null;
+      this.disabled = false;
+    }
+  };
+
+  $('#saveKey').onclick = function () {
+    var key = $('#key').value.trim();
+    if (!key) {
+      $('#keyhint').textContent = '请填写 API Key。';
+      $('#key').focus();
+      return;
+    }
+    if ($('#remember').checked) {
+      store.set('emc_key', key);
+      $('#keyhint').textContent = store.get('emc_key') === key ? 'Key 已保存到本机。' : 'Key 仅在当前页面可用。';
+    } else {
+      store.del('emc_key');
+      $('#keyhint').textContent = 'Key 仅在当前页面可用。';
+    }
+    setErr('');
   };
   $('#export').onclick = async function () {
-    $('#menu').open = false;
     try {
       var payload = await Store.exportAll();
+      payload.favorites = Array.from(favorites.values());
       var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -1221,13 +1577,21 @@
       setErr('❌ 导出失败：' + (e && e.message ? e.message : e));
     }
   };
-  $('#import').onclick = function () { $('#menu').open = false; $('#importFile').click(); };
+  $('#import').onclick = function () { $('#importFile').click(); };
   $('#importFile').onchange = async function (e) {
     var file = e.target.files && e.target.files[0];
     if (!file) return;
     try {
       var payload = JSON.parse(await file.text());
+      var incoming = favoriteMap(payload && payload.favorites);
       var counts = await Store.importAll(payload);
+      if (incoming.size) {
+        var merged = new Map(favorites);
+        incoming.forEach(function (entry, id) {
+          if (!merged.has(id)) merged.set(id, entry);
+        });
+        if (!saveFavorites(merged)) throw new Error('无法保存导入的收藏');
+      }
       var last = await Store.latest();
       if (last) { last.now = last.now || last.at; renderResult(last, true); }
       await updateFoot();
@@ -1239,32 +1603,26 @@
     }
   };
   $('#forget').onclick = function () {
-    $('#menu').open = false;
+    resetConnectionTest();
     store.del('emc_key');
     $('#key').value = '';
     $('#keyhint').textContent = '';
     $('#start').textContent = '扫描全服';
-    $('#gate').hidden = false;
     setErr('已清除本机保存的 Key。');
   };
 
   $('#empty').addEventListener('click', function (e) {
     if (e.target.id === 'fill') {
       if (($('#key').value || '').trim()) startScan(false);
-      else { $('#gate').hidden = false; $('#key').focus(); }
+      else { openKeySettings(); }
     } else if (e.target.id === 'widen') {
       $('#days').value = '14';
       if ($('#key').value) startScan(false);
-      else { $('#gate').hidden = false; $('#key').focus(); }
+      else { openKeySettings(); }
     } else if (e.target.id === 'clearfilter') {
       resetFilters();
       paint();
     }
-  });
-
-  document.addEventListener('click', function (e) {
-    var menu = $('#menu');
-    if (menu.open && !menu.contains(e.target)) menu.open = false;
   });
 
   // ── 启动：恢复 Key、初始化本地库、显示上次结果 ──
@@ -1276,8 +1634,6 @@
       $('#key').value = savedKey;
       $('#keyhint').textContent = '已保存 Key（' + savedKey.slice(0, 3) + '…' + savedKey.slice(-3) + '）';
       $('#start').textContent = '用已保存的 Key 扫描';
-      $('#gate').hidden = true;
-      $('#rescan').hidden = false;
     }
 
     await Store.init();

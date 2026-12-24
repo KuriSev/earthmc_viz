@@ -337,11 +337,6 @@ HTML_TEMPLATE = """<!doctype html>
         <span class="side-title">筛选</span>
         <button type="button" class="side-x" id="sideclose" aria-label="关闭筛选">×</button>
       </div>
-      <div class="searchbox">
-        <input id="q" type="search" placeholder="搜索城镇、国家或市长"
-               autocomplete="off" spellcheck="false" aria-label="搜索城镇、国家或市长">
-        <button type="button" class="qclear" id="qclear" aria-label="清除搜索" hidden>×</button>
-      </div>
       <div class="fsec">
         <h3>时间</h3>
         <div id="timeopts" role="radiogroup" aria-label="时间范围"></div>
@@ -359,8 +354,15 @@ HTML_TEMPLATE = """<!doctype html>
 
     <main class="main">
       <div class="mainbar" id="mainbar" hidden>
-        <button type="button" class="btn ghost filterbtn" id="filterbtn"
-                aria-expanded="false" aria-controls="filters">筛选<span class="fcount" id="fcount" hidden>0</span></button>
+        <div class="searchrow">
+          <div class="searchbox">
+            <input id="q" type="search" placeholder="搜索城镇、国家或市长"
+                   autocomplete="off" spellcheck="false" aria-label="搜索城镇、国家或市长">
+            <button type="button" class="qclear" id="qclear" aria-label="清除搜索" hidden>×</button>
+          </div>
+          <button type="button" class="btn ghost filterbtn" id="filterbtn"
+                  aria-expanded="false" aria-controls="filters">筛选<span class="fcount" id="fcount" hidden>0</span></button>
+        </div>
         <span class="count" id="count" aria-live="polite"></span>
         <label class="sort"><span>排序</span>
           <select id="sortsel" aria-label="排序方式">
@@ -442,7 +444,9 @@ function card(r, i) {
   const crText = cr.length ? esc(cr.join('、')) : '<span class="none">无</span>';
   const badgeHtml = EMC_TAGS.badges(r, details).map(t =>
     '<span class="tag ' + (t.tone || '') + '">' + esc(t.badge) + '</span>').join('');
-  const label = r.town + '，' + (r.nation || '无国家') + '，剩余 ' + left + ' 天';
+  const stats = (details[r.id] || {}).stats || {};
+  const territory = (stats.numTownBlocks ?? '?') + '/' + (stats.maxTownBlocks ?? '?');
+  const label = r.town + '，' + (r.nation || '无国家') + '，剩余 ' + left + ' 天，领地大小 ' + territory;
   return '<button type="button" class="town ' + c + '" data-id="' + escAttr(r.id) + '"' +
       ' style="--i:' + Math.min(i, 9) + '" aria-label="' + escAttr(label) + '">' +
     '<span class="town-head">' +
@@ -458,12 +462,14 @@ function card(r, i) {
     '</span>' +
     (badgeHtml ? '<span class="badges">' + badgeHtml + '</span>' : '') +
     '<span class="facts">' +
-      '<span class="fact bank"><span class="k">银行</span>' +
-        '<span class="v">' + esc(bankOf(r)) + '</span></span>' +
       '<span class="fact"><span class="k">最后在线</span>' +
         '<span class="v">' + esc(shortCN(r.mayor_last_online)) + '</span></span>' +
       '<span class="fact"><span class="k">继任</span>' +
         '<span class="v">' + esc(shortCN(r.transfer_cn)) + '</span></span>' +
+      '<span class="fact bank"><span class="k">银行</span>' +
+        '<span class="v">' + esc(bankOf(r)) + '</span></span>' +
+      '<span class="fact"><span class="k">领地大小</span>' +
+        '<span class="v">' + esc(territory) + '</span></span>' +
     '</span>' +
   '</button>';
 }
@@ -577,7 +583,7 @@ function openDrawer() {
   $('#fov').hidden = false;
   document.body.style.overflow = 'hidden';
   $('#filterbtn').setAttribute('aria-expanded', 'true');
-  setTimeout(() => $('#q').focus(), 80);
+  $('#sideclose').focus();
 }
 function closeDrawer() {
   const f = $('#filters');
