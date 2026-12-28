@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a0e15">
 <title>可抢城镇 · EarthMC</title>
+<link rel="icon" type="image/png" href="icon.png">
 <style>
  :root{
    color-scheme:dark;
@@ -254,7 +255,7 @@
    flex-wrap:wrap;justify-content:space-between}
 
  /* ── 详情 ── */
- .ov{position:fixed;inset:0;z-index:40;background:rgba(4,7,12,.62);
+ .ov{position:fixed;inset:0;z-index:90;background:rgba(4,7,12,.62);
    backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;
    padding:20px}
  .sheet{position:relative;width:min(660px,100%);max-height:88vh;overflow:auto;
@@ -319,7 +320,7 @@
  .fov{display:none}
  @media(max-width:899px){
    .layout{display:block}
-   .side{position:fixed;left:0;top:0;bottom:0;z-index:35;width:min(320px,88vw);
+   .side{position:fixed;left:0;top:0;bottom:0;z-index:85;width:min(320px,88vw);
      max-height:none;border-radius:0;border:0;border-right:1px solid var(--line);
      padding:16px 14px calc(16px + env(safe-area-inset-bottom));
      display:flex;flex-direction:column;
@@ -330,7 +331,7 @@
    .side-foot{margin-top:auto}
    .side-x{display:flex}
    .side-apply{display:block;width:100%;margin-top:8px;padding:10px}
-   .fov{display:block;position:fixed;inset:0;z-index:34;background:rgba(4,7,12,.62);
+   .fov{display:block;position:fixed;inset:0;z-index:84;background:rgba(4,7,12,.62);
      backdrop-filter:blur(2px)}
    .filterbtn{display:inline-flex}
  }
@@ -368,10 +369,39 @@
  .favorite-actions small{color:var(--dim);margin-right:auto}
  .favorite-tools{margin:12px 0}
  .favorite-summary{padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+ .appbar{position:fixed;inset:0 0 auto;z-index:72;height:60px;display:grid;grid-template-columns:60px 1fr 60px;align-items:center;background:var(--surface);border-bottom:1px solid var(--line)}
+ body.with-nav{padding-top:79px}
+ .brand{display:flex;align-items:center;gap:8px;justify-self:center;font-size:19px;font-weight:750;color:var(--blue);letter-spacing:-.5px}
+ .brand img{border-radius:8px}
+ #workspaceToggle{background:none;border:0;cursor:pointer;color:var(--fg);height:48px;font-size:25px}
+ .workspace-nav,.workspace-overlay{top:60px}
+ .workspace-nav{padding:14px 10px;width:min(280px,76vw)}
+ .workspace-nav .btn{display:flex;align-items:center;gap:16px;border:0;padding:15px 18px;font-size:16px;color:var(--fg)}
+ .workspace-nav .btn:before{font-size:20px;text-align:center;width:22px;line-height:1}
+ #navScan:before{content:"⌂"}
+ #navFavorites:before{content:"★︎"}
+ #navSettings:before{content:"⚙"}
+ #navAbout:before{content:"ⓘ"}
+ .workspace-nav .btn[aria-current=page]{background:var(--surface2);color:var(--blue)}
+ #about{max-width:550px;margin:auto}
+ .about-intro{text-align:center;padding:28px 0}
+ .appmark{display:block;margin:0 auto 18px;width:106px;height:106px;border-radius:26px}
+ .about-row{display:flex;justify-content:space-between;align-items:center;min-height:66px;border-bottom:1px solid var(--line);color:var(--fg);text-decoration:none;font-size:16px}
+ .about-row .btn{border-radius:30px;background:var(--blue);color:var(--bg);padding:8px 20px}
+ #autoUpdate{appearance:none;width:46px;height:26px;border-radius:20px;background:var(--faint);padding:3px;cursor:pointer}
+ #autoUpdate:before{content:"";display:block;width:20px;height:20px;border-radius:50%;background:white}
+ #autoUpdate:checked{background:var(--blue)}
+ #autoUpdate:checked:before{transform:translateX(20px)}
+ #updateNotice{display:block;margin:0 auto 16px}
 </style>
 </head>
-<body>
+<body class="with-nav">
+<div class="appbar">
+  <button id="workspaceToggle" aria-label="打开菜单" aria-controls="workspaceNav" aria-expanded="false">☰</button>
+  <span class="brand"><img src="icon.png" width="30" height="30" alt="">EarthMC Viz</span>
+</div>
 <div class="wrap">
+  <button class="btn" id="updateNotice" hidden></button>
 
   <header class="top">
     <div>
@@ -380,7 +410,7 @@
       <p class="sub" id="sub">在设置中填写 API Key 后，即可扫描全服城镇。</p>
     </div>
     <div class="top-actions">
-      <button type="button" class="btn ghost" id="workspaceToggle" aria-expanded="false" aria-controls="workspaceNav">菜单</button>
+
       <button class="btn" id="rescan" hidden>重新扫描</button>
       <input type="file" id="importFile" accept=".json,application/json" hidden>
     </div>
@@ -427,7 +457,21 @@
       <button type="button" class="btn ghost" id="navScan" aria-controls="layout" aria-current="page">可抢城镇</button>
       <button type="button" class="btn ghost" id="navFavorites" aria-controls="favorites">收藏</button>
       <button type="button" class="btn ghost" id="navSettings" aria-controls="settings">设置</button>
+      <button type="button" class="btn ghost" id="navAbout" aria-controls="about">关于</button>
     </nav>
+    <section id="about" hidden>
+      <h2>关于</h2>
+      <div class="about-intro">
+        <img class="appmark" src="icon.png" alt="">
+        <strong id="appVersion"></strong>
+        <p class="sub">EarthMC Viz 帮你发现、收藏和追踪即将继任的城镇。</p>
+      </div>
+      <div class="about-row">检查更新<button class="btn" id="checkUpdate">检查</button></div>
+      <p id="updateStatus" class="sub" role="status"></p>
+      <a class="about-row" href="https://github.com/KuriSev/earthmc_viz/releases" target="_blank" rel="noopener">更新日志<span>›</span></a>
+      <label class="about-row">启动时检查更新<input type="checkbox" role="switch" id="autoUpdate"></label>
+      <a class="about-row" href="https://github.com/KuriSev/earthmc_viz" target="_blank" rel="noopener">GitHub<span>↗</span></a>
+    </section>
     <div>
   <div class="layout no-side" id="layout">
     <aside class="side" id="filters" aria-label="筛选" hidden>
@@ -1089,6 +1133,7 @@
 
   function setWorkspaceMenu(open) {
     if (open) closeDrawer();
+    workspaceToggle.setAttribute('aria-label', open ? '关闭菜单' : '打开菜单');
     workspaceNav.hidden = !open;
     workspaceOverlay.hidden = !open;
     workspaceToggle.setAttribute('aria-expanded', String(open));
@@ -1118,11 +1163,15 @@
   function showPage(page) {
     if (!workspaceNav.hidden) setWorkspaceMenu(false);
     closeDrawer();
-    var pages = { layout: '#navScan', favorites: '#navFavorites', settings: '#navSettings' };
+    var pages = { layout: '#navScan', favorites: '#navFavorites', settings: '#navSettings', about: '#navAbout' };
     Object.keys(pages).forEach(function (id) {
       $('#' + id).hidden = id !== page;
       $(pages[id]).setAttribute('aria-current', id === page ? 'page' : 'false');
     });
+    $('#updateNotice').hidden = page === 'about' || !availableTag;
+    $('.top').hidden = page !== 'layout';
+    $('#foot').hidden = page === 'about';
+    window.scrollTo(0, 0);
     $('#gate').hidden = page !== 'layout';
     $('#rescan').hidden = page !== 'layout' || !state.hasScan;
     if (page === 'favorites') paintFavorites();
@@ -1191,6 +1240,59 @@
 
   $('#navScan').onclick = function () { showPage('layout'); };
   $('#navFavorites').onclick = function () { showPage('favorites'); };
+  $('#navAbout').onclick = function () { showPage('about'); };
+  $('#updateNotice').onclick = function () { showPage('about'); };
+  var installed = navigator.userAgent.match(/EarthMCViz\/(\d+\.\d+\.\d+)/);
+  var version = installed ? installed[1] : '1.0.0';
+  $('#appVersion').textContent = 'EarthMC Viz · v' + version + (installed ? '' : ' 网页版');
+  var updateButton = $('#checkUpdate');
+  var updateStatus = $('#updateStatus');
+  var availableTag = '';
+  var autoUpdate = $('#autoUpdate');
+  autoUpdate.checked = store.get('emc_auto_update') === '1';
+  autoUpdate.onchange = function () { store.set('emc_auto_update', this.checked ? '1' : '0'); };
+
+  async function checkRelease() {
+    updateButton.disabled = true;
+    updateStatus.textContent = '正在查询 GitHub Releases…';
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 15000);
+    try {
+      var response = await fetch('https://api.github.com/repos/KuriSev/earthmc_viz/releases/latest',
+        {signal: ctrl.signal, cache: 'no-store'});
+      if (!response.ok) throw new Error();
+      var release = await response.json();
+      if (!/^v\d+\.\d+\.\d+$/.test(release.tag_name)) throw new Error();
+      var latest = release.tag_name.slice(1).split('.').map(Number);
+      var current = version.split('.').map(Number);
+      var diff = latest.findIndex(function (n, i) { return n !== current[i]; });
+      if (diff < 0 || latest[diff] < current[diff]) {
+        updateStatus.textContent = '已是最新版本';
+        return;
+      }
+      if (!release.assets.some(function (a) { return a.name === 'app-release.apk'; })) {
+        updateStatus.textContent = '新版本安装包尚未发布，请稍后重试。';
+        return;
+      }
+      availableTag = release.tag_name;
+      updateStatus.textContent = '发现新版本 ' + availableTag;
+      updateButton.textContent = installed ? '下载更新' : '查看发布';
+      $('#updateNotice').textContent = '发现新版本 ' + availableTag + ' · 查看更新';
+      $('#updateNotice').hidden = !$('#about').hidden;
+    } catch (error) {
+      updateStatus.textContent = '检查失败，请稍后重试或打开更新日志。';
+    } finally {
+      clearTimeout(timer);
+      updateButton.disabled = false;
+    }
+  }
+  updateButton.onclick = function () {
+    if (!availableTag) return checkRelease();
+    if (installed) location.href = 'earthmcviz://update/' + availableTag;
+    else window.open('https://github.com/KuriSev/earthmc_viz/releases/tag/' + availableTag, '_blank', 'noopener');
+  };
+  if (autoUpdate.checked) checkRelease();
+
   $('#navSettings').onclick = function () { showPage('settings'); };
   $('#days').addEventListener('change', paintFavorites);
   $('#refreshFavorites').onclick = function () { refreshFavorites(Array.from(favorites.keys())); };

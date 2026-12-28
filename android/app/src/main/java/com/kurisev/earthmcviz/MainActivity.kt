@@ -17,6 +17,12 @@ import androidx.webkit.WebViewClientCompat
 class MainActivity : Activity() {
 
     private lateinit var webView: WebView
+    private val updater by lazy { AppUpdater(this) }
+
+    override fun onResume() {
+        super.onResume()
+        updater.resumeInstall()
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,6 +34,7 @@ class MainActivity : Activity() {
 
         webView = WebView(this).apply {
             settings.apply {
+                userAgentString += " EarthMCViz/" + packageManager.getPackageInfo(packageName, 0).versionName
                 javaScriptEnabled = true
                 domStorageEnabled = true
                 databaseEnabled = true
@@ -45,6 +52,15 @@ class MainActivity : Activity() {
                     request: WebResourceRequest
                 ): Boolean {
                     val url = request.url
+                    if (url.scheme == "earthmcviz") {
+                        val tag = url.lastPathSegment.orEmpty()
+                        if (request.isForMainFrame && request.hasGesture() &&
+                            view.url == "https://appassets.androidplatform.net/assets/www/index.html" &&
+                            url.host == "update" && tag.matches(Regex("""v\d+\.\d+\.\d+"""))) {
+                            updater.download(tag)
+                        }
+                        return true
+                    }
                     if (url.host == "appassets.androidplatform.net") return false
                     // 外部链接（地图 / Wiki）交给系统浏览器
                     startActivity(Intent(Intent.ACTION_VIEW, url))
