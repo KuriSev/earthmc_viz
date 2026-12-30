@@ -21,8 +21,9 @@ class AppUpdater(private val activity: Activity) {
     @Suppress("DEPRECATION")
     private fun fetch(tag: String): Uri {
         val folder = File(activity.cacheDir, "updates").apply { mkdirs() }
-        val apk = File(folder, "$tag.apk")
-        val url = URL("https://github.com/KuriSev/earthmc_viz/releases/download/$tag/app-release.apk")
+        val filename = "EarthMC-Viz-$tag.apk"
+        val apk = File(folder, filename)
+        val url = URL("https://github.com/KuriSev/earthmc_viz/releases/download/$tag/$filename")
         val connection = url.openConnection().apply {
             connectTimeout = 15000
             readTimeout = 30000

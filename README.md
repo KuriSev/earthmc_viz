@@ -2,7 +2,7 @@
 
 在 EarthMC 找到近期可能换市长的城镇，比较预计继任时间、活跃居民人数、银行余额和领地大小。收藏感兴趣的城镇后，可以随时单独刷新。
 
-**[下载 Android 安装包](https://github.com/KuriSev/earthmc_viz/releases/latest/download/app-release.apk)** · [下载网页版源码](https://github.com/KuriSev/earthmc_viz/archive/refs/heads/main.zip) · [更新日志](CHANGELOG.md)
+**[下载 Android 安装包](https://github.com/KuriSev/earthmc_viz/releases/latest)** · [下载网页版源码](https://github.com/KuriSev/earthmc_viz/archive/refs/heads/main.zip) · [更新日志](CHANGELOG.md)
 
 ## 第一次扫描
 

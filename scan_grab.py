@@ -337,13 +337,15 @@ HTML_TEMPLATE = """<!doctype html>
         <span class="side-title">筛选</span>
         <button type="button" class="side-x" id="sideclose" aria-label="关闭筛选">×</button>
       </div>
-      <div class="fsec">
-        <h3>时间</h3>
-        <div id="timeopts" role="radiogroup" aria-label="时间范围"></div>
-      </div>
-      <div class="fsec">
-        <h3>标签</h3>
-        <div id="tagopts"></div>
+      <div class="filter-options">
+        <div class="fsec">
+          <h3>时间</h3>
+          <div id="timeopts" role="radiogroup" aria-label="时间范围"></div>
+        </div>
+        <div class="fsec">
+          <h3>标签</h3>
+          <div id="tagopts"></div>
+        </div>
       </div>
       <div class="side-foot">
         <span class="side-count" id="sidecount"></span>

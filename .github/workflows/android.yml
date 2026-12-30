@@ -80,6 +80,9 @@ jobs:
             echo "未配置签名 secrets，release 将产出未签名 APK" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: 打包离线更新日志
+        run: python3 scripts/changelog.py --web
+
       - name: 构建
         working-directory: android
         run: |
@@ -90,14 +93,19 @@ jobs:
             VARIANT=debug
             gradle --no-daemon assembleDebug
           fi
-          echo "APK_VARIANT=$VARIANT" >> "$GITHUB_ENV"
+          mkdir -p dist
+          if [[ "$VARIANT" == release ]]; then
+            cp app/build/outputs/apk/release/app-release.apk "dist/EarthMC-Viz-v${VERSION_NAME}.apk"
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk "dist/EarthMC-Viz-v${VERSION_NAME}-debug.apk"
+          fi
           echo "构建类型：$VARIANT" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 上传 APK
         uses: actions/upload-artifact@v4
         with:
-          name: apk-${{ github.run_number }}
-          path: android/app/build/outputs/apk/**/*.apk
+          name: EarthMC-Viz-v${{ env.VERSION_NAME }}
+          path: android/dist/*.apk
           if-no-files-found: error
 
       - name: 生成 Release 说明
@@ -114,5 +122,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: android/app/build/outputs/apk/**/*.apk
+          # v1.0.0 的更新器只识别旧文件名，保留同一签名包的兼容下载入口。
+          files: |
+            android/dist/*.apk
+            android/app/build/outputs/apk/release/app-release.apk
           body_path: release-notes.md
